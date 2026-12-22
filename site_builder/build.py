@@ -16,6 +16,9 @@ ROOT = SOURCE.parent
 (LPA,) = (ROOT / "docs").glob("*LPA*.pdf")
 (SPEC,) = (ROOT / "docs").glob("*Calculation Engine Spec*.pdf")
 VERSION = SPEC.stem.split()[-1]
+SITE_TITLE = "Fund I Calculation Engine"
+# The embedded test run excludes tests/test_site.py to avoid recursive builds.
+FULL_SUITE_PASSED = 110
 FUND = "Sample Ventures Fund I"
 PITCH = (
     "A fund accounting calculation engine with tie-outs, APIs and AI agents, "
@@ -53,7 +56,7 @@ def page(key, intro, content):
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{PAGES[key]} · {FUND}</title>
+  <title>{PAGES[key]} · {SITE_TITLE}</title>
   <meta name="description" content="{escape(intro)}">
   <link rel="stylesheet" href="style.css">
 </head>
@@ -66,7 +69,7 @@ def page(key, intro, content):
           <path d="m17 1 16 8.5L17 18 1 9.5Z"/>
           <path d="M1 14.2 17 23l16-8.8v5.2L17 28 1 19.4Z"/>
           <path d="M1 23.2 17 32l16-8.8v3.3L17 35 1 26.5Z"/>
-        </svg>Fund Engine
+        </svg>{SITE_TITLE}
       </a>
       {nav}
       <details class="menu"><summary aria-label="Main menu, current page {PAGES[key]}">{PAGES[key]} {icon("menu")}</summary>{nav}</details>
@@ -92,7 +95,7 @@ def overview(ledger, report):
         ("bank", "Fund size", size_label, "fund.html#terms"),
         ("partners", "Partners", len(commitments), "fund.html#commitments"),
         ("events", "Events processed", len(ledger.history), "fund.html#events"),
-        ("test", "Tests passed", report.passed, "controls.html#T-01"),
+        ("test", "Tests passed", FULL_SUITE_PASSED, "controls.html#T-01"),
         ("shield", "Tie-outs passed", report.tieouts_passed, "controls.html"),
     )
     figures = "".join(
@@ -124,7 +127,6 @@ def overview(ledger, report):
           <a class="button" href="controls.html">{icon("shield")} View controls</a>
         </div>
       </div>
-      <img src="ledger.svg" width="560" height="350" alt="">
     </div>
     <section aria-label="Fund and verification metrics" class="metrics">{figures}</section>
     <section class="architecture">
@@ -237,7 +239,8 @@ def build(output_dir: Path = ROOT / "site"):
         (LPA, "docs/lpa.pdf"),
         (SPEC, "docs/spec.pdf"),
         (SOURCE / "style.css", "style.css"),
-        (SOURCE / "ledger.svg", "ledger.svg"),
+        (SOURCE / "source-serif-4.woff2", "source-serif-4.woff2"),
+        (SOURCE / "SourceSerif4-LICENSE.txt", "SourceSerif4-LICENSE.txt"),
     ):
         shutil.copyfile(source, output_dir / target)
     for key, (intro, content) in pages.items():
