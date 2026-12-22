@@ -15,6 +15,94 @@ pytest -q
 
 Run `pytest -q tests/test_scenarios.py` for the 14 examples in §9. Run `pytest -q tests/test_workbook.py tests/test_tieouts.py` for the spreadsheet comparisons and posting controls. The tests use the checked-in workbook and need no spreadsheet application.
 
+## API and review agents · §10
+
+```text
+Instruction → agent prompt → provider → bounded tool loop → validated request
+                                            │                     │
+                                            │               api/service.py ← FastAPI
+                                            │                     │
+                                     checked draft         engine + LPA text
+                                     and transcript               │
+                                            │               saved preview
+                                            ↓                     │
+                                     human review ── post_event ──┘
+                                                          ↓
+                                               ledger and approval log
+```
+
+**Agents never compute amounts.** The engine allocates cash, calculates fees and runs controls. [The tool loop](agents/loop.py) exposes only each workflow's allowed operations and always excludes `post_event`. It records requests, results and replies, with a default limit of eight turns. A tool error stops further requests and permits a review explanation. A failed control suppresses notices.
+
+The provider selects a [review template](agents/drafts.py) after reading the tools. The workflow checks the tool order, instruction arguments, preview ID and statement line ownership. Each template copies amounts from the corresponding partner and purpose. This prevents swapping two valid dollar values between partners. Both the provider's final reply and the rendered draft must pass a numeric check against tool **results**. The check allows currency symbols and thousands separators and preserves cents, signs, dates and units. An invented number produces `UNGROUNDED_NUMBER` and an empty draft. Nothing sends notices or writes terms.
+
+### Run the five scenarios
+
+After the editable install above, run from the repository root. The default fake provider runs offline with scripted calls to the real API.
+
+```sh
+LLM_PROVIDER=fake python -m pytest -q
+LLM_PROVIDER=fake python -m agents.run_demo
+```
+
+For a hosted run, set the corresponding key in your environment through a secret manager. The provider receives the prompt, instruction and relevant tool results. Never check keys into the repository. Optional `OPENAI_MODEL` and `ANTHROPIC_MODEL` override the adapters' default models.
+
+```sh
+# Requires OPENAI_API_KEY
+LLM_PROVIDER=openai python -m agents.run_demo
+
+# Requires ANTHROPIC_API_KEY
+LLM_PROVIDER=anthropic python -m agents.run_demo
+```
+
+Each run writes JSON for the website and Markdown for reviewers in [demo/transcripts](demo/transcripts/). The JSON includes `agent`, `system`, `instruction`, `steps`, `final_draft`, `approval_status` and `error`. Successful runs stop at `pending`. A control or business error can return `blocked`, while a tool protocol or validation violation returns `failed`. Preview IDs belong to the process that issued them. The saved demos are examples and cannot be used to post in a fresh process.
+
+| Workflow and transcript | Source and review decision |
+| --- | --- |
+| [Terms](demo/transcripts/terms.md) | `get_fund_terms` returns the active values and independent evidence extracted from the supplied PDF. The proposal quotes the recognized clauses, compares values and references, and leaves unsupported terms for review. The fixed GP tax assumption and the spec's rounding rule need confirmation. |
+| [Capital call](demo/transcripts/capital_call.md) | The instruction uses March 2, 2026 as the due date of CALL-004. The workbook notice date is February 16. The engine allocates a combined investment amount. The API splits this amount by investment ID with the engine's capped allocator. The 13 LP notices and a separate internal GP record reconcile to the full call. |
+| [Closing](demo/transcripts/closing.md) | The subsequent close uses incremental commitments on August 4, 2025. LP02 receives one notice with both sides. The signed net receipt is positive for money received. |
+| [Tie-out](demo/transcripts/tie_out.md) | Call and closing workflows check the exact preview before drafting. The independent reviewer accepts any preview, including distributions. Its demo adds a hypothetical organizational expense to trigger TO-11 and explain the cap. |
+| [LP inquiry](demo/transcripts/lp_inquiry.md) | The statement scopes the eligible line IDs. `explain` traces LP01's fee credit, rounding adjustment and net fee for the reply. |
+
+[The workflows](agents/workflows.py) use the supplied fund and scenario vocabulary. The offline call script recognizes the named follow-on, Fernwick, fund expenses and general investments. The LPA reader targets this agreement's clauses. A missing match is flagged for the controller. Use structured API inputs for other scenarios.
+
+### Python and HTTP
+
+[Python functions](api/service.py) and [HTTP routes](api/http.py) return JSON-compatible data. Use `FUND-I`, ISO dates and whole-dollar integers or decimal strings. An `M` suffix denotes millions. Monetary outputs are decimal strings to preserve cents. [Tool schemas](api/tools.py) share request validation with HTTP and convert through `to_openai()` and `to_anthropic()`.
+
+```python
+from api import service
+
+preview = service.preview_capital_call(
+    "FUND-I", "2026-02-16", "2026-03-02",
+    {"INV02-B": "8M", "INV06-S": "14M", "fund_expenses": "1.2M", "total": "23.2M"},
+)
+checks = service.run_tieouts("FUND-I", preview["as_of"], preview["preview_id"])
+trace = service.explain(preview["lines"][0]["line_id"])
+```
+
+Run `python -m uvicorn api.http:app --port 3000` and open `http://127.0.0.1:3000/docs` for interactive request schemas.
+
+| Python | HTTP |
+| --- | --- |
+| `get_fund_terms` | `GET /funds/{fund_id}/terms` |
+| `list_partners` | `GET /funds/{fund_id}/partners?as_of=…` |
+| `preview_capital_call` | `POST /previews/capital-call` |
+| `preview_closing` | `POST /previews/closing` |
+| `preview_distribution` | `POST /previews/distribution` |
+| `run_tieouts` | `GET /funds/{fund_id}/tieouts?as_of=…` with optional `preview_id` |
+| `get_capital_account` | `GET /partners/{partner_id}/capital-account?as_of=…` |
+| `explain` | `GET /lines/{line_id}/explain` |
+| `post_event` | `POST /events/post` with `preview_id` and `approver` |
+
+The Python service raises `APIError` with `code` and `message`. HTTP returns the same fields. For example, `OVER_UNFUNDED` identifies the affected partner, and `TIEOUT_FAILED` identifies the controls that block approval. An independently supplied call `total` is checked against the purpose sum by TO-01.
+
+### Posting boundary
+
+- The service starts with the workbook replay. Exact sample cash flows are previewed in their original position to avoid duplicate funding. New cash flows are inserted before same-day valuations. Each candidate retains its own history. Without a preview ID, `run_tieouts` returns the ledger controls through the requested date. With one, it reruns the candidate controls in isolation.
+- A human reviewer calls `post_event(preview_id, approver)` separately. The service requires a name, checks for a stale or duplicate approval, reruns the controls, then replays the proposed ledger before replacing the active version. Previous approvals and their opening balances must stay intact. Downstream workbook controls can also block a changed closing. Successful approvals record the event IDs, name, preview ID and UTC time in `service.audit_log()`.
+- This hypothetical service uses one process and in-memory storage. Restarting discards new approvals and previews. The approver field records a caller-supplied name. An external identity and access layer would be needed to authenticate that person before deploying the endpoint beyond local use.
+
 ## Inspect a replay
 
 ```python
@@ -79,4 +167,4 @@ The sample produces 21 source events and eight quarter-end entries. All 151 appl
 | Fee funding and NIC | Ordinary net fees are called and expensed on the same day. They count toward unfunded usage and return of capital under §6.3(a). Late interest and direct fee catch-up do not. The fifth anniversary starts the NIC basis. Below 50% of cost the written-down amount is removed, leaving the marked value. |
 | NAV and coverage | The workbook has eight quarters of marks and no separate balance sheet. The model assumes no unlisted cash flows or liabilities. Cash plus fair value is checked independently against net contributions less expenses and distributions plus realized and unrealized gains. Hypothetical liquidation sells all holdings. No residual portfolio remains for C7. The 2027–2034 history mentioned in §11 is absent. Later economics are tested with separate examples. |
 
-The engine is scoped to this hypothetical vehicle. It has no web service, agents or external posting integration. The workbook supplies no annual tax schedule. The §6.6 and §8.3 calculations default to the cited test rate and accept a rate override.
+The engine is scoped to this hypothetical vehicle. Posting stays in the local ledger. There is no external posting integration. The workbook supplies no annual tax schedule. The §6.6 and §8.3 calculations default to the cited test rate and accept a rate override.
