@@ -1,0 +1,147 @@
+"""Spec §9. Fixed expectations, independent of the workbook's Tests sheet."""
+
+from dataclasses import replace
+from datetime import date
+from decimal import Decimal as D
+
+import pytest
+
+from engine.calcs import (
+    OverUnfunded,
+    capital_call,
+    clawback,
+    fee_offset,
+    hypothetical_liquidation,
+    subsequent_close,
+    unrealized_loss_test,
+    waterfall,
+)
+
+CLOSE = date(2025, 8, 4)
+
+
+def test_t01_partial_first_quarter(ledger):
+    assert (date(2025, 3, 31) - date(2025, 2, 3)).days + 1 == 57
+    assert ledger["FEE-2025Q1"].amount_for("LP01") == D("195205.48")
+
+
+def test_t02_full_quarter(ledger):
+    fee = ledger["FEE-2025Q2"]
+    assert fee.amount_for("LP01") == D("312500.00")
+    assert fee.amount_for("GP") == fee.amount_for("LP10") == 0
+
+
+def test_t03_offset_before_and_after_section_6_residual(fund, ledger):
+    commitments = fund.commitments_at(date(2025, 10, 1))
+    fees = {line.partner_id: line.amount for line in ledger["FEE-2025Q4"].lines}
+    assert sum(commitments[p] for p in fees) == D(285_000_000)
+    result = fee_offset(fund.terms, fees, D(100_000), commitments)
+    assert result.pro_rata["LP01"] == D("17543.86")
+    assert result.net_before_residual["LP01"] == D("294956.14")
+    assert result.net["LP01"] == D("294956.15")
+    gross = ledger["FEE-2025Q4"].amount_for("LP01")
+    credit = ledger["OFS-001"]
+    details = {line.component: line.amount for line in credit.lines if line.partner_id == "LP01"}
+    assert -details["fee_offset"] == D("17543.86")
+    assert gross + details["fee_offset"] == D("294956.14")
+    # Independently rounded partner credits sum to $100,000.01. Post the residual separately.
+    assert details["rounding"] == D("0.01")
+    assert gross + credit.amount_for("LP01") == D("294956.15")
+    assert sum(line.amount for line in credit.lines) == D("-100000.00")
+
+
+def test_t04_equalization_per_call(ledger):
+    eq = ledger["EQ-001"]
+    assert {x.source_id: x.amount for x in eq.lines if x.partner_id == "LP11"} == {
+        "CALL-001": D("1939655.17"),
+        "CALL-002": D("1551724.14"),
+    }
+    assert eq.amount_for("LP11") == D("3491379.31")
+
+
+def test_t05_late_interest(ledger):
+    late = ledger["LI-001"]
+    days = [(CLOSE - ledger[k].event.due_date).days for k in ("CALL-001", "CALL-002")]
+    assert days == [182, 95]
+    assert [x.amount for x in late.lines if x.partner_id == "LP11"] == [
+        D("58030.23"),
+        D("24232.40"),
+    ]
+    assert late.amount_for("LP11") == D("82262.63")
+
+
+def test_t06_fee_catch_up(ledger):
+    fees = ledger["FCU-001"]
+    assert {x.source_id: x.amount for x in fees.lines if x.partner_id == "LP11"} == {
+        "2025-01-01": D("97602.74"),
+        "2025-04-01": D(156250),
+        "2025-07-01": D(156250),
+    }
+    assert fees.amount_for("LP11") == D("410102.74")
+
+
+def test_t07_rebalancing_and_interest(ledger):
+    assert ledger["EQ-001"].event.total_amount == D("9077586.20")
+    assert ledger["LI-001"].event.total_amount == D("213882.85")
+    assert -ledger["REB-001"].amount_for("LP01") == D("2017241.38")
+    assert -ledger["LIP-001"].amount_for("LP01") == D("47529.52")
+
+
+def test_t08_net_contributions(ledger):
+    state = ledger.state_at(CLOSE)
+    assert state.net_contributions["LP01"] == D("6982758.62")
+    assert sum(state.net_contributions.values()) == D(40500000)
+    assert state.unfunded["LP11"] == D("21508620.69")  # excludes both interest and catch-up
+
+
+def test_t09_increase_has_both_sides(fund, ledger):
+    lp = subsequent_close(fund, fund.closings[1], fund.events)["LP02"]
+    assert sum(lp.equalization.values()) == D("698275.86")
+    assert sum(lp.interest.values()) == D("16452.53")
+    assert sum(lp.catch_up.values()) == D("82020.55")
+    assert lp.rebalance == D("1412068.96")
+    assert lp.interest_received == D("33270.67")
+    assert lp.net_receipt == D("648590.69")
+    assert (
+        -sum(
+            ledger[k].amount_for("LP02")
+            for k in ("EQ-001", "LI-001", "FCU-001", "REB-001", "LIP-001")
+        )
+        == lp.net_receipt
+    )
+
+
+def test_t10_full_waterfall(fund):
+    result = waterfall(fund.terms, D(10_000_000), D(35_000_000))
+    assert (result.lp, result.gp) == (D(29_000_000), D(6_000_000))
+    assert [tier.gp for tier in result.tiers] == [0, 2_000_000, 2_500_000, 1_500_000]
+
+
+def test_t11_hypothetical_liquidation(fund):
+    result = hypothetical_liquidation(fund.terms, D(10_000_000), D(18_000_000))
+    assert (result.gp, result.lp) == (D(1_600_000), D(16_400_000))
+
+
+def test_t12_unrealized_loss(fund):
+    loss = unrealized_loss_test(fund.terms, D(6_000_000), D(5_000_000), D(1_500_000))
+    assert (loss.lp, loss.gp) == (D(1_000_000), D(500_000))
+
+
+def test_t13_clawback(fund):
+    paid = waterfall(fund.terms, D(10_000_000), D(25_000_000)).gp
+    assert paid == D(3_250_000)
+    result = clawback(fund.terms, D(14_000_000), D(25_000_000), paid, tax_rate=D("0.40"))
+    assert result.recomputed_carry == D(2_200_000)
+    assert result.excess == D(1_050_000)
+    assert result.cap == D(1_950_000)
+    assert result.clawback == D(1_050_000)
+
+
+def test_t14_over_unfunded(ledger):
+    state = ledger.state_at(CLOSE)
+    unfunded = dict(state.unfunded)
+    event = replace(ledger["CALL-003"].event, investments=D(29_000_000), fund_expenses=D(0))
+    unfunded["LP09"] = D("499999.99")  # 5/290 of $29M would call $500,000
+    with pytest.raises(OverUnfunded, match="OVER_UNFUNDED") as exc:
+        capital_call(event, state.commitments, unfunded)
+    assert exc.value.partner_id == "LP09"

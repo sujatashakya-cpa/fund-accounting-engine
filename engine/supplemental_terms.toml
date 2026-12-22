@@ -1,0 +1,8 @@
+# Fund I provisions absent from the v0.1 workbook's Terms sheet.
+closing_window_months = { value = 12, lpa_ref = "3.4(a)" }
+investment_limit = { value = 0.15, lpa_ref = "7.2(a)" }
+nic_write_down_threshold = { value = 0.50, lpa_ref = "5.1(b)" }
+fee_exempt_partners = { value = ["General Partner", "Affiliated Limited Partner"], lpa_ref = "5.1(c)" }
+carry_exempt_partners = { value = ["General Partner", "Affiliated Limited Partner"], lpa_ref = "6.2" }
+rounding = { value = "ROUND_HALF_UP", lpa_ref = "Spec §6" }
+tax_advance_days = { value = 90, lpa_ref = "6.6" }

@@ -1,2 +1,76 @@
-# fund-accounting-engine
-Fund accounting calculation engine with tie-outs and AI agents (hypothetical fund)
+# Fund I calculation engine
+
+Python calculations and an in-memory ledger for the hypothetical Sample Ventures Fund I, L.P. The [product spec](<docs/Fund I Calculation Engine Spec v0.1.pdf>) governs the calculations. The [LPA](<docs/Sample Ventures Fund I - LPA (Hypothetical).pdf>) supplies the cited terms. The [sample workbook](<docs/Fund I Sample Data v0.1.xlsx>) covers February 2025 through December 2026.
+
+## Run the tests
+
+Use Python 3.11 or later from the repository root.
+
+```sh
+python -m venv .venv
+source .venv/bin/activate
+python -m pip install -e '.[test]'
+pytest -q
+```
+
+Run `pytest -q tests/test_scenarios.py` for the 14 examples in §9. Run `pytest -q tests/test_workbook.py tests/test_tieouts.py` for the spreadsheet comparisons and posting controls. The tests use the checked-in workbook and need no spreadsheet application.
+
+## Inspect a replay
+
+```python
+from collections import Counter
+from datetime import date
+
+from engine.calcs import subsequent_close
+from engine.ledger import replay
+from engine.loader import load_fund
+
+fund = load_fund()
+book = replay(fund)
+close = fund.closings[1]
+cash = subsequent_close(fund, close, fund.events)
+
+print(fund.terms.references["late_closing_interest_rate"])  # 3.4(c)
+print(cash["LP02"].net_receipt)                            # 648590.69
+print(book.state_at(date(2025, 8, 4)).net_contributions["LP01"])  # 6982758.62
+print(book["CALL-004"].amount_for("LP09"))                 # 400000.00
+print(Counter(r.status for checks in book.checks.values() for r in checks))
+```
+
+The sample produces 21 source events and eight quarter-end entries. All 151 applicable controls pass. The remaining 197 results are marked `N/A`, for example a waterfall check on a fee. Each posting retains its source event, signed allocation lines, calculation basis, LPA citation and, where relevant, source call, quarter or investment. Distribution and valuation entries retain the per-partner tiers. A positive closing line is due from the partner. A negative line is a payment to the partner. `net_receipt` uses the recipient's perspective.
+
+## Rule and test index
+
+[Calculations](engine/calcs.py) use [cited terms](engine/terms.py) and [Decimal rounding](engine/money.py). The [journal](engine/journal.py) builds allocation lines. [Balances](engine/balances.py) rebuild positions and capital accounts from the [ledger](engine/ledger.py). See [§9 tests](tests/test_scenarios.py), [boundary tests](tests/test_calcs.py), [waterfall tests](tests/test_waterfall.py) and [event tests](tests/test_ledger.py).
+
+| Spec | Calculation and implementation | LPA | Tests |
+| --- | --- | --- | --- |
+| C1 | `capital_call` allocates investments and expenses by Percentage and checks each partner's unfunded commitment. Fees are separate. | §§3.1–3.3, 4.2 | T-14, `test_call_allocation`, `test_call_reconciles_both_purpose_and_partner_totals` |
+| C2 | `management_fee` and `gross_fees` use commitments for five years, then the partner's share of opening net invested capital (NIC). GP and LP10 are exempt. | §5.1(a)–(d), Art. XI | T-01, T-02, `test_fee_straddling_fifth_anniversary`, `test_post_period_fee_uses_opening_marks_and_excludes_realizations` |
+| C3 | `fee_offset` prorates credits by fee, caps them at gross, tracks residuals and carries excess forward. Organizational expense overages become fee credits. | §§5.2–5.3 | T-03, `test_carryforward_applies_once_and_does_not_erase_the_receipt`, TO-11 |
+| C4 | `subsequent_close` computes each increase's share of prior calls, simple interest and quarterly fee catch-up. Prior partners receive rebalancing and interest. | §§3.4(a)–(d), 5.1(e), Art. XI | T-04–T-09, both closing schedules in [workbook tests](tests/test_workbook.py) |
+| C5 | `quarter_end` allocates fees to payers, reweights cumulative expenses after admission and allocates income so closing balances equal hypothetical liquidation shares. GP capital separates its own interest from accrued carry. | §§4.1–4.5, 6.3 | T-11, `test_nav_roll_forward_and_carry`, TO-08–TO-10 |
+| C6 | `distribute` and [`waterfall`](engine/waterfall.py) split gross proceeds by partner, then by cumulative tier. The GP and affiliated LP keep their own shares. Both sides count toward thresholds. | §§6.1–6.3, 6.6–6.7, Schedule B | T-10, `test_prior_gross_distribution_counts_both_sides`, `test_gp_tax_advance_is_per_lp_and_consumed_by_next_payment`, `test_designated_cost_recall_replenishes_and_draws_unfunded_once` |
+| C7 | `unrealized_loss_test` redirects carry up to the uncovered portfolio shortfall, pro rata across affected LPs. Tax advances reduce the remaining carry. | §§6.4, 6.6 | T-12, `test_distribution_uses_investment_weights_and_one_fund_wide_loss`, `test_prior_holdback_reduces_remaining_shortfall` |
+| C8 | `clawback` reruns lifetime totals per LP. The obligation is floored at zero and capped at after-tax carry. `book.clawbacks()` uses the actual posted ledgers. | §§6.6, 8.3 | T-13, `test_clawback_capped_at_after_tax_carry_and_floored_at_zero` |
+
+## Data and controls
+
+- The [loader](engine/loader.py) reads only Terms, Partners, Commitments, Investments, Valuations and Events. It converts spreadsheet numbers to `Decimal` through their decimal strings before arithmetic. Workbook event totals serve as independent controls. The [tests](tests/test_workbook.py) read saved Excel formula results separately and compare 237 dollar cells, including all four calls for all 14 partners and both closing schedules. Recalculate and save a changed workbook before comparing formula caches.
+- [Supplemental terms](engine/supplemental_terms.toml) cite provisions absent from Terms. To test different economics, change the relevant term in a copy or use `dataclasses.replace` as in [the loader tests](tests/test_loader.py). The full replay rejects stale fee control totals after a rate change. Reconcile the new GL amounts before posting.
+- The [tie-outs](engine/tieouts.py) run before the ledger accepts each event. All six entries for the second closing are checked against the settled position and committed together. A failure raises `PostingBlocked` and leaves the journal unchanged. A warning requires a reviewer name. Over-calls raise `OverUnfunded` with code `OVER_UNFUNDED` and the partner ID.
+- [Control tests](tests/test_tieouts.py) include deliberately broken postings. TO-01–TO-03 check signed totals, 100.000000% and nonnegative unfunded balances. TO-04–TO-05 check closing ownership and both settlement flows. TO-06 checks fee totals and credit limits. TO-07 checks each waterfall tier and cash recipient. TO-08–TO-10 check net assets, capital activity and recomputed carry. Spec §8 also includes warnings TO-11 for organizational expenses and TO-12 for company concentration or new investments after the commitment period (§7.2).
+
+## Reconciliation decisions
+
+| Source issue | Treatment |
+| --- | --- |
+| T-03 and §6 rounding | The formula gives LP01 a $17,543.86 offset and $294,956.14 net fee. The individually rounded credits total $100,000.01. The ledger posts a separate $0.01 adjustment to LP01, giving a $17,543.85 effective offset and $294,956.15 posted net. The tests assert both stages and the exact $100,000 control. |
+| T-07, T-09 and the closing sheet | Summing rounded call lines gives $9,077,586.20 of equalization. T-07 quotes $9,077,586.21. LP02's calculated catch-up is $82,020.55 and its rebalancing is $1,412,068.96, both one cent below T-09's narrative. The net receipt is $648,590.69. Calculations follow the per-line rule and match the workbook. |
+| TO-04 and LP12 | Two separately rounded call lines total $2,094,827.58 against a single rounded target of $2,094,827.59. The workbook checks only the prior partners with a $0.05 tolerance. The engine checks every partner and accepts a new LP's rounding difference only when reproduced from the prior calls within that limit. |
+| Partner count and dates | There are 15 commitment rows and 14 distinct partners, including the GP. LP02's second row is an increase. Calls use the notice-date Percentage, using initial commitments for the pre-inception notice. Cash posts on the due date. Partial fees include both endpoints. Interest excludes admission day. Q3 was due before the second close. |
+| Allocation basis | Spec C1 uses commitment Percentage where §3.3 mentions unfunded commitments. C4 uses pre-close Percentage where §3.4(d) refers to contributions. The pooled investments use equalized cost shares after the close. For a different participant mix, `distribute` accepts explicit investment weights. |
+| Fee funding and NIC | Ordinary net fees are called and expensed on the same day. They count toward unfunded usage and return of capital under §6.3(a). Late interest and direct fee catch-up do not. The fifth anniversary starts the NIC basis. Below 50% of cost the written-down amount is removed, leaving the marked value. |
+| NAV and coverage | The workbook has eight quarters of marks and no separate balance sheet. The model assumes no unlisted cash flows or liabilities. Cash plus fair value is checked independently against net contributions less expenses and distributions plus realized and unrealized gains. Hypothetical liquidation sells all holdings. No residual portfolio remains for C7. The 2027–2034 history mentioned in §11 is absent. Later economics are tested with separate examples. |
+
+The engine is scoped to this hypothetical vehicle. It has no web service, agents or external posting integration. The workbook supplies no annual tax schedule. The §6.6 and §8.3 calculations default to the cited test rate and accept a rate override.
