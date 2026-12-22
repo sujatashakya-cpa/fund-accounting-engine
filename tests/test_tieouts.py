@@ -1,6 +1,7 @@
 """Check both directions of the posting gate and each §8 control."""
 
-from dataclasses import replace
+import json
+from dataclasses import asdict, replace
 from datetime import date
 from decimal import Decimal as D
 
@@ -15,7 +16,7 @@ PENNY = D("0.01")
 CLOSE = date(2025, 8, 4)
 
 
-def test_all_events_checked_and_all_controls_exercised(fund, ledger):
+def test_all_events_checked_and_all_controls_exercised(fund, ledger, record_property):
     assert len(ledger.history) == len(fund.events) + 8 == 29
     assert set(ledger.checks) == {x.event.event_id for x in ledger.history}
     required = {f"TO-{i:02}" for i in range(1, 13)}
@@ -34,6 +35,12 @@ def test_all_events_checked_and_all_controls_exercised(fund, ledger):
         )
         assert sum(x.amount for x in entry.lines) == entry.event.total_amount
     assert passed == required
+
+    # Preserve the comparisons from this verified replay in the JUnit report.
+    for results in ledger.checks.values():
+        for result in results:
+            if result.status == "PASS":
+                record_property("tieout", json.dumps(asdict(result), default=str))
 
 
 def test_to01_unbalanced_posting_is_atomic(fund, ledger):
