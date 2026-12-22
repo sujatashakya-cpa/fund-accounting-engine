@@ -168,3 +168,15 @@ The sample produces 21 source events and eight quarter-end entries. All 151 appl
 | NAV and coverage | The workbook has eight quarters of marks and no separate balance sheet. The model assumes no unlisted cash flows or liabilities. Cash plus fair value is checked independently against net contributions less expenses and distributions plus realized and unrealized gains. Hypothetical liquidation sells all holdings. No residual portfolio remains for C7. The 2027–2034 history mentioned in §11 is absent. Later economics are tested with separate examples. |
 
 The engine is scoped to this hypothetical vehicle. Posting stays in the local ledger. There is no external posting integration. The workbook supplies no annual tax schedule. The §6.6 and §8.3 calculations default to the cited test rate and accept a rate override.
+
+## Website
+
+After the editable install in [Run the tests](#run-the-tests), build the demo from the repository root.
+
+```sh
+python -m site_builder.build
+```
+
+Open `site/index.html` locally after the build. The generated `site/` directory is ignored by Git. The builder runs the project tests, reads their scenario comparisons, replays the workbook, calls the Python API and checks the saved transcripts against the offline provider. It needs no API keys or running server. The overview counts project tests only. The separate tests in `tests/test_site.py` build the site and verify its links and figures.
+
+Once the repository is public, go to **Settings → Pages → Source** and select **GitHub Actions**. On a push to `main`, [the Pages workflow](.github/workflows/pages.yml) runs the full test suite including the site tests, builds the demo and deploys `site/` only if those steps succeed.
