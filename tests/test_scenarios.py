@@ -1,4 +1,4 @@
-"""Spec §9. Fixed expectations, independent of the workbook's Tests sheet."""
+"""Spec v0.2 §9. Fixed expectations, independent of the workbook's Tests sheet."""
 
 from dataclasses import replace
 from datetime import date
@@ -31,22 +31,22 @@ def test_t02_full_quarter(ledger):
     assert fee.amount_for("GP") == fee.amount_for("LP10") == 0
 
 
-def test_t03_offset_before_and_after_section_6_residual(fund, ledger):
+def test_t03_fee_offset_after_residual_cent(fund, ledger):
     commitments = fund.commitments_at(date(2025, 10, 1))
     fees = {line.partner_id: line.amount for line in ledger["FEE-2025Q4"].lines}
     assert sum(commitments[p] for p in fees) == D(285_000_000)
     result = fee_offset(fund.terms, fees, D(100_000), commitments)
-    assert result.pro_rata["LP01"] == D("17543.86")
-    assert result.net_before_residual["LP01"] == D("294956.14")
+    assert result.residual["LP01"] == D("-0.01")
+    assert result.applied["LP01"] == D("17543.85")
     assert result.net["LP01"] == D("294956.15")
-    gross = ledger["FEE-2025Q4"].amount_for("LP01")
+
     credit = ledger["OFS-001"]
     details = {line.component: line.amount for line in credit.lines if line.partner_id == "LP01"}
-    assert -details["fee_offset"] == D("17543.86")
-    assert gross + details["fee_offset"] == D("294956.14")
-    # Independently rounded partner credits sum to $100,000.01. Post the residual separately.
+    assert -details["fee_offset"] == result.pro_rata["LP01"]
+    assert fees["LP01"] + details["fee_offset"] == result.net_before_residual["LP01"]
     assert details["rounding"] == D("0.01")
-    assert gross + credit.amount_for("LP01") == D("294956.15")
+    assert -credit.amount_for("LP01") == result.applied["LP01"]
+    assert fees["LP01"] + credit.amount_for("LP01") == result.net["LP01"]
     assert sum(line.amount for line in credit.lines) == D("-100000.00")
 
 
@@ -81,7 +81,8 @@ def test_t06_fee_catch_up(ledger):
 
 
 def test_t07_rebalancing_and_interest(ledger):
-    assert ledger["EQ-001"].event.total_amount == D("9077586.20")
+    eq = ledger["EQ-001"]
+    assert sum(line.amount for line in eq.lines) == eq.event.total_amount == D("9077586.20")
     assert ledger["LI-001"].event.total_amount == D("213882.85")
     assert -ledger["REB-001"].amount_for("LP01") == D("2017241.38")
     assert -ledger["LIP-001"].amount_for("LP01") == D("47529.52")
@@ -96,12 +97,16 @@ def test_t08_net_contributions(ledger):
 
 def test_t09_increase_has_both_sides(fund, ledger):
     lp = subsequent_close(fund, fund.closings[1], fund.events)["LP02"]
+    catch_up = sum(lp.catch_up.values())
     assert sum(lp.equalization.values()) == D("698275.86")
     assert sum(lp.interest.values()) == D("16452.53")
-    assert sum(lp.catch_up.values()) == D("82020.55")
+    assert catch_up == D("82020.55")
     assert lp.rebalance == D("1412068.96")
     assert lp.interest_received == D("33270.67")
     assert lp.net_receipt == D("648590.69")
+
+    assert ledger["FCU-001"].amount_for("LP02") == catch_up
+    assert -ledger["REB-001"].amount_for("LP02") == lp.rebalance
     assert (
         -sum(
             ledger[k].amount_for("LP02")

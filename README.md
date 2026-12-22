@@ -1,6 +1,6 @@
 # Fund I calculation engine
 
-Python calculations and an in-memory ledger for the hypothetical Sample Ventures Fund I, L.P. The [product spec](<docs/Fund I Calculation Engine Spec v0.1.pdf>) governs the calculations. The [LPA](<docs/Sample Ventures Fund I - LPA (Hypothetical).pdf>) supplies the cited terms. The [sample workbook](<docs/Fund I Sample Data v0.1.xlsx>) covers February 2025 through December 2026.
+Python calculations and an in-memory ledger for the hypothetical Sample Ventures Fund I, L.P. The [product spec v0.2](<docs/Fund I Calculation Engine Spec v0.2.pdf>) governs the calculations. The [LPA](<docs/Sample Ventures Fund I - LPA (Hypothetical).pdf>) supplies the cited terms. The [sample workbook](<docs/Fund I Sample Data v0.1.xlsx>) covers February 2025 through December 2026.
 
 ## Run the tests
 
@@ -39,6 +39,14 @@ print(Counter(r.status for checks in book.checks.values() for r in checks))
 
 The sample produces 21 source events and eight quarter-end entries. All 151 applicable controls pass. The remaining 197 results are marked `N/A`, for example a waterfall check on a fee. Each posting retains its source event, signed allocation lines, calculation basis, LPA citation and, where relevant, source call, quarter or investment. Distribution and valuation entries retain the per-partner tiers. A positive closing line is due from the partner. A negative line is a payment to the partner. `net_receipt` uses the recipient's perspective.
 
+### Rounding examples from §9
+
+| Scenario | Expected result |
+| --- | --- |
+| T-03 · Fee offset | LP01 has the largest commitment, so the residual cent reduces its Q4 2025 offset to $17,543.85. Its net fee is $294,956.15. |
+| T-07 · Equalization | Summing the rounded lines for each partner and prior call gives $9,077,586.20 in equalization. Total late interest is $213,882.85. LP01 receives $2,017,241.38 in rebalancing and $47,529.52 in interest. |
+| T-09 · Commitment increase | LP02 receives $1,412,068.96 in rebalancing and $33,270.67 in interest. It pays $698,275.86 in equalization, $16,452.53 in interest and $82,020.55 in fee catch-up, for a net receipt of $648,590.69. |
+
 ## Rule and test index
 
 [Calculations](engine/calcs.py) use [cited terms](engine/terms.py) and [Decimal rounding](engine/money.py). The [journal](engine/journal.py) builds allocation lines. [Balances](engine/balances.py) rebuild positions and capital accounts from the [ledger](engine/ledger.py). See [§9 tests](tests/test_scenarios.py), [boundary tests](tests/test_calcs.py), [waterfall tests](tests/test_waterfall.py) and [event tests](tests/test_ledger.py).
@@ -65,8 +73,6 @@ The sample produces 21 source events and eight quarter-end entries. All 151 appl
 
 | Source issue | Treatment |
 | --- | --- |
-| T-03 and §6 rounding | The formula gives LP01 a $17,543.86 offset and $294,956.14 net fee. The individually rounded credits total $100,000.01. The ledger posts a separate $0.01 adjustment to LP01, giving a $17,543.85 effective offset and $294,956.15 posted net. The tests assert both stages and the exact $100,000 control. |
-| T-07, T-09 and the closing sheet | Summing rounded call lines gives $9,077,586.20 of equalization. T-07 quotes $9,077,586.21. LP02's calculated catch-up is $82,020.55 and its rebalancing is $1,412,068.96, both one cent below T-09's narrative. The net receipt is $648,590.69. Calculations follow the per-line rule and match the workbook. |
 | TO-04 and LP12 | Two separately rounded call lines total $2,094,827.58 against a single rounded target of $2,094,827.59. The workbook checks only the prior partners with a $0.05 tolerance. The engine checks every partner and accepts a new LP's rounding difference only when reproduced from the prior calls within that limit. |
 | Partner count and dates | There are 15 commitment rows and 14 distinct partners, including the GP. LP02's second row is an increase. Calls use the notice-date Percentage, using initial commitments for the pre-inception notice. Cash posts on the due date. Partial fees include both endpoints. Interest excludes admission day. Q3 was due before the second close. |
 | Allocation basis | Spec C1 uses commitment Percentage where §3.3 mentions unfunded commitments. C4 uses pre-close Percentage where §3.4(d) refers to contributions. The pooled investments use equalized cost shares after the close. For a different participant mix, `distribute` accepts explicit investment weights. |

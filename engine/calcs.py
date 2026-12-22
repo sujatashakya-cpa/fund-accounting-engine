@@ -148,7 +148,7 @@ def gross_fees(fund: Fund, quarter: date, commitments: Amounts) -> dict[str, Dec
 
 @dataclass(frozen=True)
 class FeeOffset:
-    # The separately visible residual distinguishes the formula (T-03) from posted cash.
+    # The journal records the pro rata credit and the §6 rounding adjustment separately.
     pro_rata: dict[str, Decimal]
     residual: dict[str, Decimal]
     applied: dict[str, Decimal]
