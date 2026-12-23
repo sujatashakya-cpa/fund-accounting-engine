@@ -1,130 +1,129 @@
 {
   "terms": {
     "model": "gpt-4.1-mini",
-    "utc": "2026-12-23T02:02:16+00:00",
+    "utc": "2026-12-23T02:53:48+00:00",
     "runs": 3,
     "passed_number_check": 3,
     "failed": 0,
     "average_tool_calls": 1,
-    "average_tokens": 2871,
-    "total_estimated_cost_usd": 0.0035316,
+    "average_tokens": 2981,
+    "total_estimated_cost_usd": 0.0036636,
     "transcripts": [
-      "20261223T020216636032Z-terms-1.json",
-      "20261223T020216636032Z-terms-2.json",
-      "20261223T020216636032Z-terms-3.json"
+      "20261223T025348928601Z-terms-1.json",
+      "20261223T025348928601Z-terms-2.json",
+      "20261223T025348928601Z-terms-3.json"
     ],
-    "failures": []
+    "failures": [],
+    "first_attempt_passed": 3,
+    "first_attempt_pass_rate": 1.0,
+    "final_pass_rate": 1.0,
+    "first_attempt_failures": []
   },
   "capital_call": {
     "model": "gpt-4.1-mini",
-    "utc": "2026-12-23T02:02:23+00:00",
+    "utc": "2026-12-23T02:53:56+00:00",
     "runs": 3,
-    "passed_number_check": 0,
-    "failed": 3,
-    "average_tool_calls": 1,
-    "average_tokens": 654,
-    "total_estimated_cost_usd": 0.0010548,
+    "passed_number_check": 1,
+    "failed": 2,
+    "average_tool_calls": 4,
+    "average_tokens": 29553.333333333332,
+    "total_estimated_cost_usd": 0.03679,
     "transcripts": [
-      "20261223T020216636032Z-capital_call-1.json",
-      "20261223T020216636032Z-capital_call-2.json",
-      "20261223T020216636032Z-capital_call-3.json"
+      "20261223T025348928601Z-capital_call-1.json",
+      "20261223T025348928601Z-capital_call-2.json",
+      "20261223T025348928601Z-capital_call-3.json"
     ],
     "failures": [
       {
-        "file": "20261223T020216636032Z-capital_call-1.json",
-        "code": "INVALID_CALL",
-        "message": "The tool request differs from the supplied instruction."
+        "file": "20261223T025348928601Z-capital_call-1.json",
+        "code": "UNGROUNDED_NUMBER",
+        "message": "Numbers missing from tool results and instruction: 14000000.00, 8000000.00"
       },
       {
-        "file": "20261223T020216636032Z-capital_call-2.json",
-        "code": "INVALID_CALL",
-        "message": "The tool request differs from the supplied instruction."
+        "file": "20261223T025348928601Z-capital_call-3.json",
+        "code": "INVALID_DRAFT",
+        "message": "Reply with DRAFT_CALL alone, with no explanation or draft text."
+      }
+    ],
+    "first_attempt_passed": 0,
+    "first_attempt_pass_rate": 0.0,
+    "final_pass_rate": 0.3333333333333333,
+    "first_attempt_failures": [
+      {
+        "file": "20261223T025348928601Z-capital_call-1.json",
+        "code": "INVALID_DRAFT",
+        "message": "Reply with DRAFT_CALL alone, with no explanation or draft text."
       },
       {
-        "file": "20261223T020216636032Z-capital_call-3.json",
-        "code": "INVALID_CALL",
-        "message": "The tool request differs from the supplied instruction."
+        "file": "20261223T025348928601Z-capital_call-2.json",
+        "code": "INVALID_DRAFT",
+        "message": "Reply with DRAFT_CALL alone, with no explanation or draft text."
+      },
+      {
+        "file": "20261223T025348928601Z-capital_call-3.json",
+        "code": "INVALID_DRAFT",
+        "message": "Reply with DRAFT_CALL alone, with no explanation or draft text."
       }
     ]
   },
   "closing": {
     "model": "gpt-4.1-mini",
-    "utc": "2026-12-23T02:02:29+00:00",
+    "utc": "2026-12-23T02:54:23+00:00",
     "runs": 3,
     "passed_number_check": 3,
     "failed": 0,
     "average_tool_calls": 2,
-    "average_tokens": 30943,
-    "total_estimated_cost_usd": 0.0375528,
+    "average_tokens": 30934.666666666668,
+    "total_estimated_cost_usd": 0.0375368,
     "transcripts": [
-      "20261223T020216636032Z-closing-1.json",
-      "20261223T020216636032Z-closing-2.json",
-      "20261223T020216636032Z-closing-3.json"
+      "20261223T025348928601Z-closing-1.json",
+      "20261223T025348928601Z-closing-2.json",
+      "20261223T025348928601Z-closing-3.json"
     ],
-    "failures": []
+    "failures": [],
+    "first_attempt_passed": 3,
+    "first_attempt_pass_rate": 1.0,
+    "final_pass_rate": 1.0,
+    "first_attempt_failures": []
   },
   "tie_out": {
     "model": "gpt-4.1-mini",
-    "utc": "2026-12-23T02:02:43+00:00",
+    "utc": "2026-12-23T02:54:42+00:00",
     "runs": 3,
-    "passed_number_check": 0,
-    "failed": 3,
+    "passed_number_check": 3,
+    "failed": 0,
     "average_tool_calls": 1,
-    "average_tokens": 1646.6666666666667,
-    "total_estimated_cost_usd": 0.0023732,
+    "average_tokens": 1662.6666666666667,
+    "total_estimated_cost_usd": 0.0021896,
     "transcripts": [
-      "20261223T020216636032Z-tie_out-1.json",
-      "20261223T020216636032Z-tie_out-2.json",
-      "20261223T020216636032Z-tie_out-3.json"
+      "20261223T025348928601Z-tie_out-1.json",
+      "20261223T025348928601Z-tie_out-2.json",
+      "20261223T025348928601Z-tie_out-3.json"
     ],
-    "failures": [
-      {
-        "file": "20261223T020216636032Z-tie_out-1.json",
-        "code": "INVALID_DRAFT",
-        "message": "The required tools and review template must be used."
-      },
-      {
-        "file": "20261223T020216636032Z-tie_out-2.json",
-        "code": "INVALID_DRAFT",
-        "message": "The required tools and review template must be used."
-      },
-      {
-        "file": "20261223T020216636032Z-tie_out-3.json",
-        "code": "INVALID_DRAFT",
-        "message": "The required tools and review template must be used."
-      }
-    ]
+    "failures": [],
+    "first_attempt_passed": 3,
+    "first_attempt_pass_rate": 1.0,
+    "final_pass_rate": 1.0,
+    "first_attempt_failures": []
   },
   "lp_inquiry": {
     "model": "gpt-4.1-mini",
-    "utc": "2026-12-23T02:02:51+00:00",
+    "utc": "2026-12-23T02:54:48+00:00",
     "runs": 3,
-    "passed_number_check": 0,
-    "failed": 3,
+    "passed_number_check": 3,
+    "failed": 0,
     "average_tool_calls": 2,
-    "average_tokens": 7755.666666666667,
-    "total_estimated_cost_usd": 0.0100832,
+    "average_tokens": 7701,
+    "total_estimated_cost_usd": 0.0094428,
     "transcripts": [
-      "20261223T020216636032Z-lp_inquiry-1.json",
-      "20261223T020216636032Z-lp_inquiry-2.json",
-      "20261223T020216636032Z-lp_inquiry-3.json"
+      "20261223T025348928601Z-lp_inquiry-1.json",
+      "20261223T025348928601Z-lp_inquiry-2.json",
+      "20261223T025348928601Z-lp_inquiry-3.json"
     ],
-    "failures": [
-      {
-        "file": "20261223T020216636032Z-lp_inquiry-1.json",
-        "code": "INVALID_DRAFT",
-        "message": "The required tools and review template must be used."
-      },
-      {
-        "file": "20261223T020216636032Z-lp_inquiry-2.json",
-        "code": "UNGROUNDED_NUMBER",
-        "message": "Numbers missing from tool results: 312500"
-      },
-      {
-        "file": "20261223T020216636032Z-lp_inquiry-3.json",
-        "code": "UNGROUNDED_NUMBER",
-        "message": "Numbers missing from tool results: 312500"
-      }
-    ]
+    "failures": [],
+    "first_attempt_passed": 3,
+    "first_attempt_pass_rate": 1.0,
+    "final_pass_rate": 1.0,
+    "first_attempt_failures": []
   }
 }
