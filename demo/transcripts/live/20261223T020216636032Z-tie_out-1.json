@@ -1,0 +1,157 @@
+{
+  "agent": "tie_out",
+  "system": "You review controls for a specific preview. Call run_tieouts using exactly\nthe supplied fund_id, as_of and preview_id. Inspect FAIL and WARN results.\nRespond only REPORT_CHECKS to cite each affected check, its expected and\nactual values and a likely cause from the control guide. Do not compute\ndifferences, waive failures, approve, post or send anything. On tool error\nstop and reply only EXPLAIN_ERROR.\n",
+  "instruction": "Review the controls on this preview. {\"fund_id\": \"FUND-I\", \"as_of\": \"2027-01-19\", \"preview_id\": \"363cab9fc5154065923d4899a6a678b2\"}",
+  "steps": [
+    {
+      "tool": "run_tieouts",
+      "arguments": {
+        "fund_id": "FUND-I",
+        "as_of": "2027-01-19",
+        "preview_id": "363cab9fc5154065923d4899a6a678b2"
+      },
+      "result": {
+        "fund_id": "FUND-I",
+        "as_of": "2027-01-19",
+        "preview_id": "363cab9fc5154065923d4899a6a678b2",
+        "tieouts": [
+          {
+            "check_id": "TO-01",
+            "event_id": "CALL-e717304007a8434f894e7d3375a3ff29",
+            "expected": "200000.00",
+            "actual": "200000.00",
+            "status": "PASS",
+            "detail": "",
+            "difference": "0.00"
+          },
+          {
+            "check_id": "TO-02",
+            "event_id": "CALL-e717304007a8434f894e7d3375a3ff29",
+            "expected": "100.000000",
+            "actual": "100.000000",
+            "status": "PASS",
+            "detail": "",
+            "difference": "0.000000"
+          },
+          {
+            "check_id": "TO-03",
+            "event_id": "CALL-e717304007a8434f894e7d3375a3ff29",
+            "expected": "12975120.99",
+            "actual": "12975120.99",
+            "status": "PASS",
+            "detail": "LP13",
+            "difference": "0.00"
+          },
+          {
+            "check_id": "TO-04",
+            "event_id": "CALL-e717304007a8434f894e7d3375a3ff29",
+            "expected": null,
+            "actual": null,
+            "status": "N/A",
+            "detail": "",
+            "difference": null
+          },
+          {
+            "check_id": "TO-05",
+            "event_id": "CALL-e717304007a8434f894e7d3375a3ff29",
+            "expected": null,
+            "actual": null,
+            "status": "N/A",
+            "detail": "",
+            "difference": null
+          },
+          {
+            "check_id": "TO-06",
+            "event_id": "CALL-e717304007a8434f894e7d3375a3ff29",
+            "expected": null,
+            "actual": null,
+            "status": "N/A",
+            "detail": "",
+            "difference": null
+          },
+          {
+            "check_id": "TO-07",
+            "event_id": "CALL-e717304007a8434f894e7d3375a3ff29",
+            "expected": null,
+            "actual": null,
+            "status": "N/A",
+            "detail": "",
+            "difference": null
+          },
+          {
+            "check_id": "TO-08",
+            "event_id": "CALL-e717304007a8434f894e7d3375a3ff29",
+            "expected": null,
+            "actual": null,
+            "status": "N/A",
+            "detail": "",
+            "difference": null
+          },
+          {
+            "check_id": "TO-09",
+            "event_id": "CALL-e717304007a8434f894e7d3375a3ff29",
+            "expected": null,
+            "actual": null,
+            "status": "N/A",
+            "detail": "",
+            "difference": null
+          },
+          {
+            "check_id": "TO-10",
+            "event_id": "CALL-e717304007a8434f894e7d3375a3ff29",
+            "expected": null,
+            "actual": null,
+            "status": "N/A",
+            "detail": "",
+            "difference": null
+          },
+          {
+            "check_id": "TO-11",
+            "event_id": "CALL-e717304007a8434f894e7d3375a3ff29",
+            "expected": "750000.00",
+            "actual": "800000.00",
+            "status": "WARN",
+            "detail": "Organizational expense cap",
+            "difference": "50000.00"
+          },
+          {
+            "check_id": "TO-12",
+            "event_id": "CALL-e717304007a8434f894e7d3375a3ff29",
+            "expected": null,
+            "actual": null,
+            "status": "N/A",
+            "detail": "",
+            "difference": null
+          },
+          {
+            "check_id": "TO-13",
+            "event_id": "CALL-e717304007a8434f894e7d3375a3ff29",
+            "expected": null,
+            "actual": null,
+            "status": "N/A",
+            "detail": "",
+            "difference": null
+          }
+        ]
+      }
+    },
+    {
+      "reply": "REPORT_CHECKS:\n\n- Check ID: TO-11\n  - Expected Value: 750000.00\n  - Actual Value: 800000.00\n  - Likely Cause: The organizational expense exceeded the capped amount, indicating a warning level variance in expense control."
+    }
+  ],
+  "final_draft": "",
+  "approval_status": "pending",
+  "error": {
+    "code": "INVALID_DRAFT",
+    "message": "The required tools and review template must be used."
+  },
+  "provider": "openai",
+  "model": "gpt-4.1-mini",
+  "utc": "2026-12-23T02:02:43+00:00",
+  "number_check": "not completed",
+  "input_tokens": 1512,
+  "output_tokens": 108,
+  "total_tokens": 1620,
+  "estimated_cost_usd": 0.0007776,
+  "file": "20261223T020216636032Z-tie_out-1.json"
+}

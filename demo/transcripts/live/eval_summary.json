@@ -1,0 +1,130 @@
+{
+  "terms": {
+    "model": "gpt-4.1-mini",
+    "utc": "2026-12-23T02:02:16+00:00",
+    "runs": 3,
+    "passed_number_check": 3,
+    "failed": 0,
+    "average_tool_calls": 1,
+    "average_tokens": 2871,
+    "total_estimated_cost_usd": 0.0035316,
+    "transcripts": [
+      "20261223T020216636032Z-terms-1.json",
+      "20261223T020216636032Z-terms-2.json",
+      "20261223T020216636032Z-terms-3.json"
+    ],
+    "failures": []
+  },
+  "capital_call": {
+    "model": "gpt-4.1-mini",
+    "utc": "2026-12-23T02:02:23+00:00",
+    "runs": 3,
+    "passed_number_check": 0,
+    "failed": 3,
+    "average_tool_calls": 1,
+    "average_tokens": 654,
+    "total_estimated_cost_usd": 0.0010548,
+    "transcripts": [
+      "20261223T020216636032Z-capital_call-1.json",
+      "20261223T020216636032Z-capital_call-2.json",
+      "20261223T020216636032Z-capital_call-3.json"
+    ],
+    "failures": [
+      {
+        "file": "20261223T020216636032Z-capital_call-1.json",
+        "code": "INVALID_CALL",
+        "message": "The tool request differs from the supplied instruction."
+      },
+      {
+        "file": "20261223T020216636032Z-capital_call-2.json",
+        "code": "INVALID_CALL",
+        "message": "The tool request differs from the supplied instruction."
+      },
+      {
+        "file": "20261223T020216636032Z-capital_call-3.json",
+        "code": "INVALID_CALL",
+        "message": "The tool request differs from the supplied instruction."
+      }
+    ]
+  },
+  "closing": {
+    "model": "gpt-4.1-mini",
+    "utc": "2026-12-23T02:02:29+00:00",
+    "runs": 3,
+    "passed_number_check": 3,
+    "failed": 0,
+    "average_tool_calls": 2,
+    "average_tokens": 30943,
+    "total_estimated_cost_usd": 0.0375528,
+    "transcripts": [
+      "20261223T020216636032Z-closing-1.json",
+      "20261223T020216636032Z-closing-2.json",
+      "20261223T020216636032Z-closing-3.json"
+    ],
+    "failures": []
+  },
+  "tie_out": {
+    "model": "gpt-4.1-mini",
+    "utc": "2026-12-23T02:02:43+00:00",
+    "runs": 3,
+    "passed_number_check": 0,
+    "failed": 3,
+    "average_tool_calls": 1,
+    "average_tokens": 1646.6666666666667,
+    "total_estimated_cost_usd": 0.0023732,
+    "transcripts": [
+      "20261223T020216636032Z-tie_out-1.json",
+      "20261223T020216636032Z-tie_out-2.json",
+      "20261223T020216636032Z-tie_out-3.json"
+    ],
+    "failures": [
+      {
+        "file": "20261223T020216636032Z-tie_out-1.json",
+        "code": "INVALID_DRAFT",
+        "message": "The required tools and review template must be used."
+      },
+      {
+        "file": "20261223T020216636032Z-tie_out-2.json",
+        "code": "INVALID_DRAFT",
+        "message": "The required tools and review template must be used."
+      },
+      {
+        "file": "20261223T020216636032Z-tie_out-3.json",
+        "code": "INVALID_DRAFT",
+        "message": "The required tools and review template must be used."
+      }
+    ]
+  },
+  "lp_inquiry": {
+    "model": "gpt-4.1-mini",
+    "utc": "2026-12-23T02:02:51+00:00",
+    "runs": 3,
+    "passed_number_check": 0,
+    "failed": 3,
+    "average_tool_calls": 2,
+    "average_tokens": 7755.666666666667,
+    "total_estimated_cost_usd": 0.0100832,
+    "transcripts": [
+      "20261223T020216636032Z-lp_inquiry-1.json",
+      "20261223T020216636032Z-lp_inquiry-2.json",
+      "20261223T020216636032Z-lp_inquiry-3.json"
+    ],
+    "failures": [
+      {
+        "file": "20261223T020216636032Z-lp_inquiry-1.json",
+        "code": "INVALID_DRAFT",
+        "message": "The required tools and review template must be used."
+      },
+      {
+        "file": "20261223T020216636032Z-lp_inquiry-2.json",
+        "code": "UNGROUNDED_NUMBER",
+        "message": "Numbers missing from tool results: 312500"
+      },
+      {
+        "file": "20261223T020216636032Z-lp_inquiry-3.json",
+        "code": "UNGROUNDED_NUMBER",
+        "message": "Numbers missing from tool results: 312500"
+      }
+    ]
+  }
+}
