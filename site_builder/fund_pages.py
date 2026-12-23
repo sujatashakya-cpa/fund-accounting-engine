@@ -235,7 +235,8 @@ def capital_accounts(ledger):
       would receive if the fund sold its holdings at book value. The general partner’s (GP)
       share includes accrued carry.</p>
       {snapshot}
-      <p class="note">Contributed shows gross contributions including regular fees.
+      <p class="note">Fee catch-up counts as a contribution (LPA Art. XI), so late partners are treated the same as day-one partners.</p>
+      <p class="note">Contributed includes regular fees and fee catch-up. Fee catch-up leaves unfunded commitment unchanged.
       Carry borne shows the amount already deducted from LP shares and credited to the GP
       as accrued carry. Rebalancing restores unfunded
       commitment. As in <a href="controls.html#T-08">T-08</a>, % called uses net

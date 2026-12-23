@@ -46,12 +46,13 @@ def closing_entries(
         raise ValueError("Missing or duplicate closing settlements")
 
     def settlement_posting(kind, e):
+        reference = fund.terms.references["fee_catch_up"] if kind == "FEE" else e.lpa_ref
         details = []
 
         def add(partner, component, value, basis, weight, source=None):
             details.append(
                 AllocationLine(
-                    e.event_id, partner, component, value, basis, weight, e.lpa_ref, source
+                    e.event_id, partner, component, value, basis, weight, reference, source
                 )
             )
 

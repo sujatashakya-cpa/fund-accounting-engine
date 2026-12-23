@@ -4,12 +4,13 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
+from itertools import combinations
 
 from .balances import Balances
 from .calcs import DAY, hypothetical_liquidation, period_end
 from .journal import quarter_fees
 from .models import Fund, Posting
-from .money import ZERO, allocate, money
+from .money import CENT, ZERO, allocate, money
 
 
 @dataclass(frozen=True)
@@ -57,13 +58,13 @@ def run_tieouts(
     event = posting.event
     kind, day = event.event_type, event.effective_date
     checks = {
-        n: TieOutResult(f"TO-{n:02}", event.event_id, None, None, "N/A") for n in range(1, 13)
+        n: TieOutResult(f"TO-{n:02}", event.event_id, None, None, "N/A") for n in range(1, 14)
     }
 
     def check(n, expected, actual, detail="", *, ok=None):
         if ok is None:
             ok = actual == expected
-        status = "PASS" if ok else ("WARN" if n > 10 else "FAIL")
+        status = "PASS" if ok else ("WARN" if n in (11, 12) else "FAIL")
         # Preserve the first break in each control, including the offending partner.
         if checks[n].status not in {"FAIL", "WARN"}:
             checks[n] = TieOutResult(f"TO-{n:02}", event.event_id, expected, actual, status, detail)
@@ -77,7 +78,8 @@ def run_tieouts(
     pct = (sum(state.percentages.values(), ZERO) * 100).quantize(Decimal("0.000001"))
     check(2, Decimal("100.000000"), pct)
     for p, commitment in state.commitments.items():
-        expected = commitment - state.contributions[p] + state.recallable[p]
+        called = state.contributions[p] - state.fee_catch_up[p]
+        expected = commitment - called + state.recallable[p]
         actual = state.unfunded[p]
         check(3, expected, actual, p, ok=actual == expected and actual >= 0)
 
@@ -198,6 +200,36 @@ def run_tieouts(
             check(9, account.rolled, account.closing, p)
             check(9, posting.amount_for(p), account.closing, p)
             check(10, expected_carry if p == fund.gp_id else ZERO, account.accrued_carry, p)
+
+        # Compare cash paid independently of the waterfall basis so an omitted
+        # fee cannot make otherwise comparable partners appear different.
+        paid_in = dict(state.net_contributions)
+        if history:
+            for entry in history:
+                if entry.event.event_type in {"FEE", "FEE_OFFSET"}:
+                    for line in entry.lines:
+                        paid_in[line.partner_id] += line.amount
+        else:
+            for p in paid_in:
+                paid_in[p] += state.fees[p]
+
+        per_million = {}
+        for p, result in posting.waterfalls:
+            if fund.partners[p].carry_bearing:
+                commitment = state.commitments[p]
+                per_million[p] = tuple(
+                    value * 1_000_000 / commitment
+                    for value in (paid_in[p], result.amount, result.gp)
+                )
+
+        for left, right in combinations(per_million, 2):
+            paid, value, borne = per_million[left]
+            other_paid, other_value, other_borne = per_million[right]
+            if abs(paid - other_paid) <= CENT and abs(value - other_value) <= CENT:
+                check(
+                    13, borne, other_borne, f"{left} vs {right} per $1M",
+                    ok=abs(borne - other_borne) <= CENT,
+                )
 
     if kind == "CALL":
         cap = fund.terms.org_expense_cap

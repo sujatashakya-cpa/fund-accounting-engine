@@ -155,6 +155,7 @@ def read_terms(sheet) -> FundTerms:
     values["waterfall_tiers"] = tuple(_tier(str(values.pop(key))) for key in tiers)
     refs["waterfall_tiers"] = ", ".join(refs[key] for key in tiers)
     refs["day_basis"] = refs["day_count"]
+    refs["fee_catch_up"] = "Art. XI, 5.1(e)"
     refs["final_closing_deadline"] = refs["closing_window_months"]
     loss_test = re.fullmatch(
         r"FV >= ([\d.]+)% of remaining cost", str(values["unrealized_loss_test"])

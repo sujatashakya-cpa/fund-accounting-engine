@@ -148,7 +148,7 @@ def overview(ledger, report):
       </div>
       <aside>
         <h3>What the tie-outs caught</h3>
-        <p>Three one-cent rounding differences led to spec {escape(VERSION)}. The engine now
+        <p>Three one-cent rounding differences led to spec v0.2. The engine now
         rounds each partner’s share line by line and assigns any residual cent to the
         largest eligible commitment.</p>
         <a class="more" href="controls.html#T-03">See the fee offset test {icon("arrow")}</a>
@@ -166,6 +166,14 @@ def docs_page():
         <a href="docs/spec.pdf">{icon("book")} <strong>Calculation engine spec {escape(VERSION)}</strong>
           <span>PDF {icon("external")}</span></a>
       </div>
+    </section>
+    <section>
+      <h2>Spec v0.3 change</h2>
+      <p>A per-partner tie-out showed that only LP11–LP13 bore accrued carry at year-end 2026,
+      even though all LPs were below return of capital. The waterfall had omitted fees paid
+      at closing. It now counts fee catch-up as a contribution under LPA Art. XI and §5.1(e).
+      <a href="controls.html#TO-13">TO-13</a> checks that comparable LPs bear equal carry
+      per dollar committed.</p>
     </section>
     <section>
       <h2>Roadmap for v2</h2>
