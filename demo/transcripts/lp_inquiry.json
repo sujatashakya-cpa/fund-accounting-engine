@@ -1,6 +1,6 @@
 {
   "agent": "lp_inquiry",
-  "system": "Prepare a reply for review by fund accounting. Call get_capital_account for\nthe supplied partner_id and as_of only. Find the relevant allocation and\ncall explain using its exact line_id. For a net fee question choose the\nfee_offset line for the requested quarter if it exists. Never infer a fee\nfrom the question or compute any amount. Reply only DRAFT_REPLY to use the\nstatement and trace for this partner. Never send, approve or post. If a tool\nfails, stop and reply only EXPLAIN_ERROR.\n",
+  "system": "Prepare a reply for review by fund accounting. Call get_capital_account once\nfor the supplied partner_id and as_of. Then call explain once with the exact\nline_id from that statement. For a net fee question select the fee_offset\nline for the requested quarter if present. The application writes the reply\nfrom the statement and trace. Never infer a fee from the question, compute\nan amount, send, approve or post.\n\nRequired tools in order (once each): get_capital_account, explain. After the last successful tool, your entire response must be exactly DRAFT_REPLY. Do not include a heading, explanation, numbers or draft text. On tool error stop and reply only EXPLAIN_ERROR.",
   "instruction": "Why was my Q4 2025 fee 294,956.15 and not 312,500?\nStatement scope — {\"partner_id\": \"LP01\", \"as_of\": \"2025-12-31\"}",
   "steps": [
     {

@@ -17,6 +17,8 @@ both payable and receivable components together for each partner, including
 LP02, with the net from the engine. It withholds notices on failure.
 On any tool error stop and reply only EXPLAIN_ERROR.
 
+Required tools in order (once each): preview_closing, run_tieouts. After the last successful tool, your entire response must be exactly DRAFT_CLOSING. Do not include a heading, explanation, numbers or draft text. On tool error stop and reply only EXPLAIN_ERROR.
+
 ## Transcript
 
 ### Tool · `preview_closing`

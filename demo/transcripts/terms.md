@@ -18,6 +18,8 @@ After a successful read, reply with exactly DRAFT_TERMS. This asks the review
 template to record the cited values, flag unresolved terms and show differences
 for human approval. It cannot write to the fund.
 
+Required tools in order (once each): get_fund_terms. After the last successful tool, your entire response must be exactly DRAFT_TERMS. Do not include a heading, explanation, numbers or draft text. On tool error stop and reply only EXPLAIN_ERROR.
+
 ## Transcript
 
 ### Tool · `get_fund_terms`
