@@ -100,6 +100,12 @@ def overview(ledger, report):
         ("events", "Events processed", len(ledger.history), "fund.html#events"),
         ("test", TEST_COUNT_LABEL, report.passed, "controls.html#T-01"),
         ("shield", "Tie-outs passed", report.tieouts_passed, "controls.html"),
+        (
+            "agents",
+            "Live agent runs passed the number check",
+            agents_page.live_stat(),
+            "agents.html#live",
+        ),
     )
     figures = "".join(
         f'<a href="{url}">{icon(symbol)}<span>{label}</span><strong>{value}</strong></a>'
@@ -183,7 +189,6 @@ def docs_page():
         <li><strong>Subscription line</strong>Model borrowing, interest and repayment from capital calls.</li>
         <li><strong>Balance-sheet input for NAV</strong>Reconcile partner capital to a separate balance sheet.</li>
         <li><strong>Approval history</strong>Authenticate reviewers and keep a durable approval log.</li>
-        <li><strong>Live LLM runs</strong>Compare live model decisions with the saved offline transcripts.</li>
         <li><strong>Fund II master-feeder</strong>Allocate master fund results to feeder vehicles and their partners.</li>
       </ul>
     </section>"""
@@ -229,10 +234,7 @@ def build(output_dir: Path = ROOT / "site"):
             report.html,
         ),
         "agents": (
-            (
-                "These saved demos use scripted instructions and real API results. "
-                "Open a transcript to trace a draft back to the tools that supplied its figures."
-            ),
+            ("Open a transcript to trace a draft back to the tools that supplied its figures."),
             agents_page.render(),
         ),
         "glossary": ("Fund and software terms used in this demo.", glossary.listing()),

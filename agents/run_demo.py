@@ -1,6 +1,7 @@
 """Run from the checkout with python -m agents.run_demo."""
 
 import json
+from functools import partial
 from pathlib import Path
 
 from agents.workflows import capital_call, closing, extract_terms, lp_inquiry, tie_out
@@ -48,14 +49,24 @@ def markdown(run):
     return "\n\n".join(parts) + "\n"
 
 
-def scenarios():
-    yield extract_terms()
-    yield capital_call(CALL)
-    yield closing("2025-08-04", INCREASES)
+def _warning_review(provider=None):
     # A separate hypothetical preview exercises TO-11 without altering the ledger.
     warning = preview_capital_call("FUND-I", "2027-01-04", "2027-01-19", {"org_expenses": 200000})
-    yield tie_out(warning)
-    yield lp_inquiry("LP01", "2025-12-31", QUESTION)
+    return tie_out(warning, provider=provider)
+
+
+SCENARIOS = {
+    "terms": extract_terms,
+    "capital_call": partial(capital_call, CALL),
+    "closing": partial(closing, "2025-08-04", INCREASES),
+    "tie_out": _warning_review,
+    "lp_inquiry": partial(lp_inquiry, "LP01", "2025-12-31", QUESTION),
+}
+
+
+def scenarios():
+    for scenario in SCENARIOS.values():
+        yield scenario()
 
 
 def main(output=OUTPUT):

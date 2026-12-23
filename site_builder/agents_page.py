@@ -163,4 +163,55 @@ def render() -> str:
         <li>Nothing posts without a named human approver.</li>
       </ul>
     </section>"""
-    return rules + "".join(_card(run) for run in _verified_runs())
+    fixtures = "".join(_card(run) for run in _verified_runs())
+    return rules + live_section() + f"<section><h2>Scripted test fixtures</h2>{fixtures}</section>"
+
+
+LIVE = run_demo.OUTPUT / "live"
+
+
+def _summary():
+    path = LIVE / "eval_summary.json"
+    return json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+
+
+def live_stat():
+    summary = _summary()
+    if not summary:
+        return "not yet run"
+    passed = sum(int(row["passed_number_check"]) for row in summary.values())
+    total = sum(int(row["runs"]) for row in summary.values())
+    return f"{passed} of {total}"
+
+
+def live_section():
+    summary = _summary()
+    parts = ['<section id="live"><h2>Live run</h2>']
+    if not summary:
+        parts.append("<p>OpenAI evaluation · not yet run</p>")
+    for name, row in summary.items():
+        # Prefer a failure when selecting the transcript for review.
+        failures = row["failures"]
+        filename = failures[0]["file"] if failures else row["transcripts"][0]
+        if not re.fullmatch(r"[\w-]+\.json", filename):
+            raise ValueError("Invalid live transcript filename")
+        run = json.loads((LIVE / filename).read_text(encoding="utf-8"))
+        reasons = "".join(
+            f"<p><strong>Run {row['transcripts'].index(item['file']) + 1} failed</strong>"
+            f" · {escape(item['code'])} · {escape(item['message'])}</p>"
+            for item in failures
+        )
+        parts.append(f"""
+        <article class="agent-card">
+          <div class="agent-info">
+            <h3>{_AGENTS[name][0]}</h3>
+            <p>{escape(row["model"])} · {escape(row["utc"][:10])} UTC</p>
+            <p>{int(row["passed_number_check"])} of {int(row["runs"])} passed the number check</p>
+          </div>
+          <div class="live-errors">{reasons}</div>
+          <details class="transcript">
+            <summary>Live transcript · run {row["transcripts"].index(filename) + 1}</summary>
+            {_json_block(run)}
+          </details>
+        </article>""")
+    return "".join(parts) + "</section>"
