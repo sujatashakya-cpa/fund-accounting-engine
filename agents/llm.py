@@ -64,6 +64,10 @@ def _key(variable):
 
 
 class OpenAIProvider:
+    def __init__(self):
+        self.input_tokens = 0
+        self.output_tokens = 0
+
     def complete(self, system, instruction, tools, steps):
         messages = [
             {"role": "system", "content": system},
@@ -91,6 +95,9 @@ class OpenAIProvider:
             **payload,
         )
         try:
+            usage = data.get("usage") or {}
+            self.input_tokens += usage.get("prompt_tokens", 0)
+            self.output_tokens += usage.get("completion_tokens", 0)
             choice = data["choices"][0]
             message = choice["message"]
             if choice["finish_reason"] == "tool_calls":
@@ -101,7 +108,7 @@ class OpenAIProvider:
                 )
             if choice["finish_reason"] == "stop" and message.get("content"):
                 return message["content"]
-        except (KeyError, TypeError, IndexError, ValueError):
+        except (AttributeError, KeyError, TypeError, IndexError, ValueError):
             pass
         raise ProviderError("Expected one complete OpenAI tool call or reply.")
 

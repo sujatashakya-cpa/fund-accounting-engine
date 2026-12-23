@@ -44,17 +44,7 @@ LLM_PROVIDER=fake python -m pytest -q
 LLM_PROVIDER=fake python -m agents.run_demo
 ```
 
-For a hosted run, set the corresponding key in your environment through a secret manager. The provider receives the prompt, instruction and relevant tool results. Never check keys into the repository. Optional `OPENAI_MODEL` and `ANTHROPIC_MODEL` override the adapters' default models.
-
-```sh
-# Requires OPENAI_API_KEY
-LLM_PROVIDER=openai python -m agents.run_demo
-
-# Requires ANTHROPIC_API_KEY
-LLM_PROVIDER=anthropic python -m agents.run_demo
-```
-
-Each run writes JSON for the website and Markdown for reviewers in [demo/transcripts](demo/transcripts/). The JSON includes `agent`, `system`, `instruction`, `steps`, `final_draft`, `approval_status` and `error`. Successful runs stop at `pending`. A control or business error can return `blocked`, while a tool protocol or validation violation returns `failed`. Preview IDs belong to the process that issued them. The saved demos are examples and cannot be used to post in a fresh process.
+Each scripted run writes JSON for the website and Markdown for reviewers in [demo/transcripts](demo/transcripts/). The JSON includes `agent`, `system`, `instruction`, `steps`, `final_draft`, `approval_status` and `error`. Successful runs stop at `pending`. A control or business error can return `blocked`, while a tool protocol or validation violation returns `failed`. Preview IDs belong to the process that issued them. The saved demos are examples and cannot be used to post in a fresh process.
 
 | Workflow and transcript | Source and review decision |
 | --- | --- |
@@ -65,6 +55,18 @@ Each run writes JSON for the website and Markdown for reviewers in [demo/transcr
 | [LP inquiry](demo/transcripts/lp_inquiry.md) | The statement scopes the eligible line IDs. `explain` traces LP01's fee credit, rounding adjustment and net fee for the reply. |
 
 [The workflows](agents/workflows.py) use the supplied fund and scenario vocabulary. The offline call script recognizes the named follow-on, Fernwick, fund expenses and general investments. The LPA reader targets this agreement's clauses. A missing match is flagged for the controller. Use structured API inputs for other scenarios.
+
+### Run the live OpenAI evaluation
+
+1. Keep `OPENAI_API_KEY` only in **Settings → Secrets and variables → Actions → Repository secrets**. Never enter the key in workflow inputs, files or logs.
+2. Open **Actions → Live agents → Run workflow** and select `main`. The [workflow](.github/workflows/live-agents.yml) runs only on manual dispatch. It installs dependencies and requires the entire offline test suite to pass before giving the evaluation step access to the secret.
+3. Choose the model and `runs_per_scenario`, then click **Run workflow**. The default is `gpt-4.1-mini` with three attempts per scenario, or 15 attempts overall. Start with one attempt per scenario to limit spend. The workflow accepts 1–10 and also offers the cheaper `gpt-4.1-nano`. Each attempt can make up to eight model requests. OpenAI receives the hypothetical fund instructions and tool results.
+
+[The runner](agents/run_live.py) estimates USD from reported input and output tokens across all turns, including partial usage on failed attempts. Per million tokens, it uses $0.40 input and $1.60 output for mini, or $0.10 and $0.40 for nano. Estimates ignore cache discounts and unreported usage. Check [current prices](https://openai.com/api/pricing/) before a large run.
+
+A pass requires the workflow to complete and every number in both the reply and rendered draft to match engine tool results. The check cannot establish that a supported number answers the right question. Provider errors, invalid calls, step limits and rejected drafts count as failures. A failed attempt records its reason and the batch continues. Approval stays `pending` on every live record. No agent can post, and posting requires a named human approver.
+
+The workflow commits redacted, timestamped JSON and Markdown transcripts to `demo/transcripts/live/` on `main` and calls the Pages workflow directly. Repository rules must allow the Actions token to push to `main`. Earlier transcripts remain available. The latest `eval_summary.json` reports attempts, passes, failures and reasons, average tool calls and tokens, and estimated total cost per scenario. Overview and Agents show this latest batch separately from the scripted fixtures.
 
 ### Python and HTTP
 

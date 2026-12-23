@@ -168,3 +168,20 @@ def test_internal_links(pages):
             assert target.is_relative_to(root) and target.is_file(), (page.path, link)
             if url.fragment and target.suffix == ".html":
                 assert unquote(url.fragment) in pages[target.name].ids, (page.path, link)
+
+
+def test_no_live_results(tmp_path, monkeypatch, ledger):
+    from types import SimpleNamespace
+
+    from site_builder import agents_page
+    from site_builder.build import overview
+
+    monkeypatch.setattr(agents_page, "LIVE", tmp_path)
+    html = overview(ledger, SimpleNamespace(passed=1, tieouts_passed=1))
+    assert "Live agent runs passed the number check</span><strong>not yet run" in html
+    agents = agents_page.render()
+    assert (
+        agents.index("Live run")
+        < agents.index("not yet run")
+        < agents.index("Scripted test fixtures")
+    )
