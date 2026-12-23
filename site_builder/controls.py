@@ -16,6 +16,7 @@ from xml.etree import ElementTree
 from .components import money
 
 ROOT = Path(__file__).resolve().parents[1]
+TEST_COUNT_LABEL = "Engine, API and agent tests passed"
 CONTROLS = {
     "TO-01": "Allocations match the event total",
     "TO-02": "Ownership percentages add up",
@@ -150,7 +151,7 @@ def run_checks() -> Report:
     )
     examples = _section(
         "Test scenarios",
-        f"All {passed:,} engine, API and agent tests passed. "
+        f"{TEST_COUNT_LABEL}: {passed:,}. "
         "These examples compare the independent expectations in the spec with the "
         "engine results recorded during the test run.",
         "Scenario",

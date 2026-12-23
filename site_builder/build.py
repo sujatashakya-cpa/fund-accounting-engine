@@ -9,7 +9,7 @@ from engine.loader import load_fund
 
 from . import agents_page, fund_pages, glossary
 from .components import day, icon, money
-from .controls import run_checks
+from .controls import TEST_COUNT_LABEL, run_checks
 
 SOURCE = Path(__file__).resolve().parent
 ROOT = SOURCE.parent
@@ -98,7 +98,7 @@ def overview(ledger, report):
         ("bank", "Fund size", size_label, "fund.html#terms"),
         ("partners", "Partners", len(commitments), "fund.html#commitments"),
         ("events", "Events processed", len(ledger.history), "fund.html#events"),
-        ("test", "Tests passed", report.passed, "controls.html#T-01"),
+        ("test", TEST_COUNT_LABEL, report.passed, "controls.html#T-01"),
         ("shield", "Tie-outs passed", report.tieouts_passed, "controls.html"),
     )
     figures = "".join(

@@ -82,8 +82,9 @@ def pages(built_site):
 def test_displayed_count(built_site):
     pages, passed = built_site
     overview = pages["index.html"].text
-    assert overview[overview.index("Tests passed") + 1] == str(passed)
-    assert f"All {passed:,} engine, API and agent tests passed" in "".join(pages["controls.html"].text)
+    label = "Engine, API and agent tests passed"
+    assert overview[overview.index(label) + 1] == str(passed)
+    assert f"{label}: {passed:,}." in "".join(pages["controls.html"].text)
 
 
 def test_glossary(pages):
