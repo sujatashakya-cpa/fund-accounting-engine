@@ -217,7 +217,7 @@ pre {
   .architecture a { font-size: .88rem; }
   .hero p { font-size: 1.12rem; }
 }
-@media (max-width: 1180px) {
+@media (max-width: 1320px) {
   .bar { min-height: 66px; }
   .bar > nav { display: none; }
   .menu { display: block; }
@@ -320,3 +320,33 @@ pre {
   .highlights { display: block; }
   .highlights div + div { border-left: 0; border-top: 1px solid var(--line); }
 }
+
+.term {
+  display: inline;
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  color: inherit;
+  cursor: help;
+  text-decoration: underline dotted var(--taupe) 1px;
+  text-underline-offset: .2em;
+}
+.term:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+[role="tooltip"] {
+  position: fixed;
+  z-index: 100;
+  width: min(19rem, 100vw - 24px);
+  padding: .65rem .85rem;
+  border-radius: var(--radius);
+  color: var(--cream);
+  background: var(--ink);
+  font-size: .91rem;
+  line-height: 1.45;
+}
+.definitions { max-width: 46rem; }
+.definitions dt { color: var(--ink); font: 600 1.3rem var(--serif); }
+.definitions dt::first-letter { text-transform: uppercase; }
+.definitions dd { padding: .3rem 0 1rem; border-bottom: 1px solid var(--line); margin-bottom: 1rem; }

@@ -14,8 +14,8 @@ def _terms():
     fields = [
         ("hard_cap", "Maximum commitments", money),
         ("commitment_period_years", "Commitment period", lambda v: f"{v} years"),
-        ("fee_rate_commitment_period", "Annual fee on commitments", percent),
-        ("fee_rate_post_period", "Annual fee on net invested capital after the period", percent),
+        ("fee_rate_commitment_period", "Annual fee on commitments (years 1 to 5)", percent),
+        ("fee_rate_post_period", "Annual fee on net invested capital (after year 5)", percent),
         ("fee_timing", "Fee schedule", lambda v: v.replace("_", " ").capitalize()),
         ("fee_offset_pct", "Portfolio fee offset", percent),
         ("org_expense_cap", "Organizational expense cap", money),
@@ -138,7 +138,7 @@ def _roll_forward(account):
             "Fees",
             "Expenses",
             "Income / loss",
-            "Closing",
+            "Ending balance",
         ],
         rows,
     )
@@ -147,10 +147,31 @@ def _roll_forward(account):
     </details>"""
 
 
+def _composition(fund, end, nav):
+    holdings = fund.holdings_at(end)
+    cost = sum(c for c, _ in holdings.values())
+    fair = sum(v for _, v in holdings.values())
+    if fair != nav:
+        raise ValueError("Investment fair values do not reconcile to NAV")
+    return table(
+        "NAV composition",
+        ["Investment", "Cost", "Fair value"],
+        [[f"{key} · {fund.investments[key].company}", money(c), money(v)]
+         for key, (c, v) in holdings.items()],
+        ["Total NAV", money(cost), money(fair)],
+    )
+
+
 def capital_accounts(ledger):
     end = ledger.history[-1].event.effective_date
     accounts = {p: service.get_capital_account(p, end) for p in ledger.fund.commitments_at(end)}
     rows = []
+    carry = {pid: result.gp for pid, result in ledger.history[-1].waterfalls}
+    returns = {
+        pid: -sum(entry.amount_for(pid) for entry in ledger.history
+                  if entry.event.event_type == "REBALANCE")
+        for pid in accounts
+    }
     for pid, account in accounts.items():
         closing = account["roll_forward"][-1]
         called = Decimal(account["net_contributions"]) / Decimal(account["commitment"])
@@ -159,11 +180,13 @@ def capital_accounts(ledger):
                 pid,
                 money(account["commitment"]),
                 money(account["contributions"]),
+                money(returns[pid]),
                 money(account["cash_distributed"]),
                 money(account["unfunded"]),
                 percent(called),
                 money(closing["closing"]),
                 money(closing["accrued_carry"]),
+                money(carry[pid]),
             ]
         )
     state = ledger.state_at(end)
@@ -173,11 +196,13 @@ def capital_accounts(ledger):
         "Fund total",
         money(committed),
         money(sum(state.contributions.values())),
+        money(sum(returns.values())),
         money(sum(state.cash_distributed.values())),
         money(sum(state.unfunded.values())),
         percent(sum(state.net_contributions.values()) / committed),
         money(nav),
         money(sum(a.accrued_carry for a in ledger.history[-1].accounts)),
+        money(sum(carry.values())),
     ]
     snapshot = table(
         "Capital accounts by partner",
@@ -185,23 +210,34 @@ def capital_accounts(ledger):
             "Partner",
             "Commitment",
             "Contributed",
+            "Rebalancing returned",
             "Distributed",
             "Unfunded",
             "% called",
             "NAV share",
             "Accrued carry",
+            "Carry borne",
         ],
         rows,
         totals,
     )
     return f"""
     <section>
+      <h2>NAV composition</h2>
+      <p>Investments held on {day(end)} account for the entire NAV of {money(nav)}.</p>
+      {_composition(ledger.fund, end, nav)}
+      <p class="note">v1 assumes no cash or payables because the fund spent all called cash.
+      A balance sheet input is planned for v2.</p>
+    </section>
+    <section>
       <h2>Partner balances</h2>
       <p>Net asset value (NAV) is {money(nav)}. Each capital account shows what the partner
       would receive if the fund sold its holdings at book value. The general partner’s (GP)
       share includes accrued carry.</p>
       {snapshot}
-      <p class="note">Contributed includes regular fees. Rebalancing restores unfunded
+      <p class="note">Contributed shows gross contributions including regular fees.
+      Carry borne shows the amount already deducted from LP shares and credited to the GP
+      as accrued carry. Rebalancing restores unfunded
       commitment. As in <a href="controls.html#T-08">T-08</a>, % called uses net
       contributions after rebalancing, excluding fees. Distributed shows exit proceeds.</p>
     </section>
@@ -210,8 +246,7 @@ def capital_accounts(ledger):
       <p>Start with opening capital and add contributions and income. Subtract distributions,
       fees and expenses. The contribution column includes the effect of the
       <a href="second-close.html">second close</a>.</p>
-      {_roll_forward(accounts["LP01"])}
-      {_roll_forward(accounts["LP02"])}
+      {"".join(_roll_forward(account) for account in accounts.values())}
     </section>"""
 
 
