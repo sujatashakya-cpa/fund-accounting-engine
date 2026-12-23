@@ -7,9 +7,9 @@ from pathlib import Path
 from engine.ledger import replay
 from engine.loader import load_fund
 
-from . import agents_page, fund_pages
+from . import agents_page, fund_pages, glossary
 from .components import day, icon, money
-from .controls import run_checks
+from .controls import TEST_COUNT_LABEL, run_checks
 
 SOURCE = Path(__file__).resolve().parent
 ROOT = SOURCE.parent
@@ -17,8 +17,6 @@ ROOT = SOURCE.parent
 (SPEC,) = (ROOT / "docs").glob("*Calculation Engine Spec*.pdf")
 VERSION = SPEC.stem.split()[-1]
 SITE_TITLE = "Fund I Calculation Engine"
-# The embedded test run excludes tests/test_site.py to avoid recursive builds.
-FULL_SUITE_PASSED = 110
 FUND = "Sample Ventures Fund I"
 PITCH = (
     "A fund accounting calculation engine with tie-outs, APIs and AI agents, "
@@ -33,6 +31,7 @@ PAGES = {
     "controls": "Controls and tests",
     "agents": "Agents",
     "docs": "Docs and roadmap",
+    "glossary": "Glossary",
 }
 
 
@@ -51,6 +50,9 @@ def page(key, intro, content):
         <h1>{PAGES[key]}</h1><p>{intro}</p>
       </header>"""
     )
+    body = heading + content
+    if key != "glossary":
+        body = glossary.annotate(body)
     return f"""<!doctype html>
 <html lang="en">
 <head>
@@ -59,6 +61,7 @@ def page(key, intro, content):
   <title>{PAGES[key]} · {SITE_TITLE}</title>
   <meta name="description" content="{escape(intro)}">
   <link rel="stylesheet" href="style.css">
+  <script defer src="glossary.js"></script>
 </head>
 <body>
   <a class="skip" href="#main">Skip to content</a>
@@ -75,7 +78,7 @@ def page(key, intro, content):
       <details class="menu"><summary aria-label="Main menu, current page {PAGES[key]}">{PAGES[key]} {icon("menu")}</summary>{nav}</details>
     </div>
   </header>
-  <main id="main" class="wrap {key}">{heading}{content}</main>
+  <main id="main" class="wrap {key}">{body}</main>
   <footer><div class="wrap">
     <span>Sample Ventures Fund I is hypothetical. All names and amounts are illustrative.</span>
     <a href="https://www.linkedin.com/in/sujatashakya">Built by Sujata Shakya, CPA
@@ -95,7 +98,7 @@ def overview(ledger, report):
         ("bank", "Fund size", size_label, "fund.html#terms"),
         ("partners", "Partners", len(commitments), "fund.html#commitments"),
         ("events", "Events processed", len(ledger.history), "fund.html#events"),
-        ("test", "Tests passed", FULL_SUITE_PASSED, "controls.html#T-01"),
+        ("test", TEST_COUNT_LABEL, report.passed, "controls.html#T-01"),
         ("shield", "Tie-outs passed", report.tieouts_passed, "controls.html"),
     )
     figures = "".join(
@@ -224,6 +227,7 @@ def build(output_dir: Path = ROOT / "site"):
             ),
             agents_page.render(),
         ),
+        "glossary": ("Fund and software terms used in this demo.", glossary.listing()),
         "docs": (
             (
                 "The agreement defines the economics. The spec turns each rule into a "
@@ -239,6 +243,7 @@ def build(output_dir: Path = ROOT / "site"):
         (LPA, "docs/lpa.pdf"),
         (SPEC, "docs/spec.pdf"),
         (SOURCE / "style.css", "style.css"),
+        (SOURCE / "glossary.js", "glossary.js"),
         (SOURCE / "source-serif-4.woff2", "source-serif-4.woff2"),
         (SOURCE / "SourceSerif4-LICENSE.txt", "SourceSerif4-LICENSE.txt"),
     ):

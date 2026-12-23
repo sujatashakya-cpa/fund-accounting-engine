@@ -1,8 +1,13 @@
 """Exercise the published HTML against a fresh replay of Fund I."""
 
+import json
+import re
 from decimal import Decimal
 from html.parser import HTMLParser
+from pathlib import Path
+from unittest.mock import patch
 from urllib.parse import unquote, urlsplit
+from xml.etree import ElementTree
 
 import pytest
 
@@ -16,6 +21,8 @@ class Page(HTMLParser):
     def __init__(self, path):
         super().__init__()
         self.path = path
+        self.text = []
+        self.terms = []
         self.ids = set()
         self.links = []
         self.rows = []
@@ -25,6 +32,8 @@ class Page(HTMLParser):
 
     def handle_starttag(self, tag, attrs):
         for name, value in attrs:
+            if name == "data-term":
+                self.terms.append(value)
             if name == "id":
                 assert value not in self.ids, (self.path, value)
                 self.ids.add(value)
@@ -41,15 +50,62 @@ class Page(HTMLParser):
             self.in_cell = False
 
     def handle_data(self, data):
+        self.text.append(data)
         if self.in_cell:
             self.rows[-1][-1] += data
 
 
 @pytest.fixture(scope="module")
-def pages(tmp_path_factory):
+def built_site(tmp_path_factory):
     output = tmp_path_factory.mktemp("demo") / "site"
-    build(output)
-    return {path.name: Page(path) for path in output.glob("*.html")}
+    # Capture the actual JUnit result before the build removes its temporary file.
+    parse = ElementTree.parse
+    counts = []
+
+    def record_run(path, *args, **kwargs):
+        tree = parse(path, *args, **kwargs)
+        if tree.getroot().tag == "testsuites":
+            counts.append(sum(int(s.attrib["tests"]) for s in tree.findall("testsuite")))
+        return tree
+
+    with patch("site_builder.controls.ElementTree.parse", record_run):
+        build(output)
+    (passed,) = counts
+    return {path.name: Page(path) for path in output.glob("*.html")}, passed
+
+
+@pytest.fixture(scope="module")
+def pages(built_site):
+    return built_site[0]
+
+
+def test_displayed_count(built_site):
+    pages, passed = built_site
+    overview = pages["index.html"].text
+    label = "Engine, API and agent tests passed"
+    assert overview[overview.index(label) + 1] == str(passed)
+    assert f"{label}: {passed:,}." in "".join(pages["controls.html"].text)
+
+
+def test_glossary(pages):
+    source = Path(__file__).resolve().parents[1] / "site_builder" / "glossary.json"
+    terms = json.loads(source.read_text(encoding="utf-8"))
+    for page in pages.values():
+        assert set(page.terms) <= terms.keys()
+        assert len(page.terms) == len(set(page.terms))
+    assert "NAV" in pages["capital-accounts.html"].terms
+    listing = pages["glossary.html"].path.read_text(encoding="utf-8")
+    assert sorted(re.findall(r"<dt>(.*?)</dt>", listing)) == sorted(terms)
+
+
+def test_capital_accounts(pages, ledger):
+    page = pages["capital-accounts.html"]
+    assert ledger.fund.partners.keys() <= page.ids
+    total = next(row for row in page.rows if row[0] == "Total NAV")
+    assert total[-1] == "$95,700,000.00"
+    balances = next(row for row in page.rows if row[0] == "Fund total")
+    assert balances[-3] == total[-1]
+    assert balances[-1] == balances[-2] == "$63,693.28"
 
 
 def test_build(pages):
@@ -62,6 +118,7 @@ def test_build(pages):
         "controls.html",
         "agents.html",
         "docs.html",
+        "glossary.html",
     }
     for page in pages.values():
         assert set(pages) - {page.path.name} <= set(page.links), page.path
