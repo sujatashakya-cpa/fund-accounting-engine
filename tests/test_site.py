@@ -178,10 +178,92 @@ def test_no_live_results(tmp_path, monkeypatch, ledger):
 
     monkeypatch.setattr(agents_page, "LIVE", tmp_path)
     html = overview(ledger, SimpleNamespace(passed=1, tieouts_passed=1))
-    assert "Live agent runs passed the number check</span><strong>not yet run" in html
+    assert "not yet run</strong> <span>live agent runs passed" in html
     agents = agents_page.render()
+    assert "Live runs: not yet run" in agents
+    assert agents.count("Example draft") == 5
+    assert "Scripted test fixtures" in agents
+
+
+def test_agents_page(pages):
+    from site_builder.agents_page import LIVE
+
+    latest = json.loads((LIVE / "eval_summary.json").read_text())
+    baseline = json.loads((LIVE / "eval_summary_v1.json").read_text())
+    passed = sum(row["passed_number_check"] for row in latest.values())
+    total = sum(row["runs"] for row in latest.values())
+    score = f"{passed} of {total}"
+    html = pages["agents.html"].path.read_text(encoding="utf-8")
+    main, technical = html.split('<details class="technical">')
+    main = main.split("<main")[1]
+    text = re.sub(r"<[^>]+>", "", main)
+    assert "AI agents" in text
     assert (
-        agents.index("Live run")
-        < agents.index("not yet run")
-        < agents.index("Scripted test fixtures")
+        text.index("1. Request") < text.index("2. Agent drafts") < text.index("3. Person approves")
     )
+    assert f"Tested live on a real AI model: {score} runs passed." in text
+    assert f"{score} live agent runs passed" in "".join(pages["index.html"].text)
+    assert main.count('<details class="example">') == text.count("See example") == 5
+    assert text.count("Draft waiting for a person to approve") == 5
+    for title in (
+        "Capital calls",
+        "LP questions",
+        "Second close",
+        "Reconciliation review",
+        "Fund terms review",
+    ):
+        assert title in text
+    for name, row in latest.items():
+        card = main.split(f'id="{name}"')[1].split("</article>")[0]
+        assert f"{row['passed_number_check']} of {row['runs']} passed" in card
+        run = json.loads((LIVE / row["transcripts"][-1]).read_text())
+        assert ("Example draft" in card) == (run["number_check"] != "passed")
+    assert "$294,956.15" in text
+    assert not re.search(
+        r"transcript|tool call|fixture|INVALID_DRAFT|UNGROUNDED_NUMBER|eval|"
+        r"Approval pending|TO-11|<pre|<code",
+        main,
+        re.IGNORECASE,
+    )
+    assert technical.strip().startswith("<summary>Technical details (for engineers)</summary>")
+    assert "Eval v1 passed 6 of 15." in technical and f"Eval v2 passed {score}." in technical
+    assert technical.count("First attempt</th><th>Final") == 2
+    assert technical.count("Live transcript · run") == total + sum(
+        row["runs"] for row in baseline.values()
+    )
+    for label in ("Scripted test fixtures", "Allowed tools", "INVALID_DRAFT", "UNGROUNDED_NUMBER"):
+        assert label in technical
+
+
+def test_latest_draft_and_computed_counts(tmp_path, monkeypatch, ledger):
+    from types import SimpleNamespace
+
+    from site_builder import agents_page
+    from site_builder.build import overview
+
+    monkeypatch.setattr(agents_page, "LIVE", tmp_path)
+    run = {"number_check": "passed", "final_draft": "Latest <draft>", "error": None}
+    (tmp_path / "latest.json").write_text(json.dumps(run))
+    row = {
+        "runs": 1,
+        "passed_number_check": 1,
+        "transcripts": ["latest.json"],
+        "model": "test",
+        "utc": "2026-01-01",
+        "failures": [],
+    }
+    (tmp_path / "eval_summary.json").write_text(json.dumps({"terms": row}))
+    main = agents_page.render().split('<details class="technical">')[0]
+    assert "Latest &lt;draft&gt;" in main
+    assert main.count("Example draft") == 4
+    assert "1 of 1 runs passed" in main and "1 of 1 passed" in main
+    html = overview(ledger, SimpleNamespace(passed=1, tieouts_passed=1))
+    assert "1 of 1 live agent runs passed" in re.sub(r"<[^>]+>", "", html)
+
+    failed = {"number_check": "failed", "final_draft": "", "error": {"code": "INVALID_DRAFT"}}
+    (tmp_path / "failed.json").write_text(json.dumps(failed))
+    row.update(runs=2, transcripts=["latest.json", "failed.json"])
+    (tmp_path / "eval_summary.json").write_text(json.dumps({"terms": row}))
+    main = agents_page.render().split('<details class="technical">')[0]
+    assert "Latest &lt;draft&gt;" not in main
+    assert main.count("Example draft") == 5 and "Draft terms for controller approval" in main

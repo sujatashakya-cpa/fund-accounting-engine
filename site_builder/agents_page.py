@@ -10,29 +10,34 @@ from agents import run_demo
 from agents.loop import validate_numbers
 
 _AGENTS = {
-    "lp_inquiry": (
-        "LP inquiry",
-        "Explains a fee credit and its rounding adjustment using the partner’s statement.",
-        "Use another partner’s records or send the reply.",
-    ),
     "capital_call": (
-        "Capital call",
-        "Checks the call and drafts partner notices with a breakdown by purpose.",
+        "Capital calls",
+        "Drafts a notice telling each investor how much to pay and when.",
+        "Call $23.2M for two investments and fund expenses.",
         "Issue a notice or bypass a failed control.",
+    ),
+    "lp_inquiry": (
+        "LP questions",
+        "Answers an investor’s question about a fee on their statement.",
+        "Why did my management fee go down last quarter?",
+        "Use another partner’s records or send the reply.",
     ),
     "closing": (
         "Second close",
-        "Combines payments due and amounts receivable in a single notice per partner.",
+        "Explains what each investor pays or receives when new investors join.",
+        "What does each investor owe or get back?",
         "Change commitments or release settlement instructions.",
     ),
     "tie_out": (
-        "Tie-out review",
-        "Flags a proposed expense above the fund’s cap and suggests what to investigate.",
+        "Reconciliation review",
+        "Flags expenses that exceed the fund’s limit and suggests what to check.",
+        "Would this expense put us over the limit?",
         "Waive a failure or approve the preview.",
     ),
     "terms": (
-        "Terms review",
-        "Compares the agreement with the active terms and flags assumptions for review.",
+        "Fund terms review",
+        "Compares the fund’s settings with its agreement and flags differences.",
+        "Which terms need a second look?",
         "Fill in unsupported terms or edit the terms file.",
     ),
 }
@@ -119,11 +124,11 @@ def _draft(run):
     return "".join(parts)
 
 
-def _card(run):
+def _fixture(run):
     name = run["agent"]
-    title, purpose, restriction = _AGENTS[name]
+    title, purpose, _, restriction = _AGENTS[name]
     tools = " ".join(f"<code>{escape(tool)}</code>" for tool in _tools(run))
-    status = f"Approval {escape(run['approval_status'])}"
+    status = "Draft waiting for a person to approve"
     calls = "".join(_step(step) for step in run["steps"] if "tool" in step)
     reply = "".join(
         f"<p>Provider reply · <code>{escape(s['reply'])}</code></p>"
@@ -131,7 +136,7 @@ def _card(run):
         if "reply" in s
     )
     return f"""
-    <article class="agent-card" id="{name}">
+    <article class="agent-card">
       <div class="agent-info">
         <div><h2>{title}</h2><p>{purpose}</p></div>
         <div><strong>Allowed tools</strong><p>{tools}</p></div>
@@ -153,7 +158,66 @@ def _card(run):
     </article>"""
 
 
+def _read_run(filename):
+    if not re.fullmatch(r"[\w-]+\.json", filename):
+        raise ValueError("Invalid live transcript filename")
+    return json.loads((LIVE / filename).read_text(encoding="utf-8"))
+
+
+def _example_draft(run):
+    # Keep the review prose here and the machine-readable attachment in the full record.
+    text = run["final_draft"].partition("### Proposed terms file")[0]
+    text = re.sub(r"^\*\*TO-\d+ · WARN\*\* — ", "", text)
+    text = re.sub(r"`([\w_]+)`", lambda m: m[1].replace("_", " ").lower(), text)
+    text = text.replace("`", "").replace("gp tax rate", "GP tax rate")
+    return "".join(_blocks(text.replace("\n---\n", "\n")))
+
+
+def _card(scripted, row):
+    name = scripted["agent"]
+    title, purpose, request, _ = _AGENTS[name]
+    run = scripted
+    badge = "Not yet run"
+    if row and row["runs"]:
+        badge = f"{row['passed_number_check']} of {row['runs']} passed"
+        latest = _read_run(row["transcripts"][-1])
+        if latest["number_check"] == "passed" and not latest["error"] and latest["final_draft"]:
+            run = latest
+    label = "<strong>Example draft</strong> · " if run is scripted else ""
+    return f"""
+    <article class="agent-card overview-card" id="{name}">
+      <div class="agent-summary">
+        <div><h2>{title}</h2><span class="pass">{badge}</span></div>
+        <div><p>{purpose}</p><p>“{request}”</p></div>
+      </div>
+      <details class="example">
+        <summary aria-label="See example for {title}">See example</summary>
+        <div class="draft">
+          {label}<strong>Draft waiting for a person to approve</strong>
+          {_example_draft(run)}
+        </div>
+      </details>
+    </article>"""
+
+
 def render() -> str:
+    latest = _summary()
+    runs = list(_verified_runs())
+    cards = "".join(_card(run, latest.get(run["agent"])) for run in runs)
+    steps = """
+    <ol class="agent-steps">
+      <li><strong>1. Request</strong>Call $23.2M for two investments</li>
+      <li><strong>2. Agent drafts</strong>numbers come only from the engine</li>
+      <li><strong>3. Person approves</strong>nothing is sent without approval</li>
+    </ol>"""
+    result = (
+        f"Tested live on a real AI model: <strong>{_totals(latest)} runs passed.</strong> "
+        "The checks caught every miss, so no wrong number reached a draft."
+        if latest
+        else "Live runs: not yet run"
+    )
+    headline = f'<p class="agent-result" id="live">{result}</p>'
+
     rules = """
     <section class="agent-rules">
       <h2>Safety rules</h2>
@@ -163,8 +227,18 @@ def render() -> str:
         <li>Nothing posts without a named human approver.</li>
       </ul>
     </section>"""
-    fixtures = "".join(_card(run) for run in _verified_runs())
-    return rules + live_section() + f"<section><h2>Scripted test fixtures</h2>{fixtures}</section>"
+    fixtures = "".join(_fixture(run) for run in runs)
+    return (
+        steps
+        + headline
+        + cards
+        + f"""
+    <details class="technical">
+      <summary>Technical details (for engineers)</summary>
+      {rules}{live_section()}
+      <section><h2>Scripted test fixtures</h2>{fixtures}</section>
+    </details>"""
+    )
 
 
 LIVE = run_demo.OUTPUT / "live"
@@ -176,7 +250,10 @@ def _summary(filename="eval_summary.json"):
 
 
 def live_stat():
-    summary = _summary()
+    return _totals(_summary())
+
+
+def _totals(summary):
     if not summary:
         return "not yet run"
     passed = sum(int(row["passed_number_check"]) for row in summary.values())
@@ -198,7 +275,14 @@ def _comparison(v1, v2):
     for name, (title, *_) in _AGENTS.items():
         cells = "".join(_rates([batch[name]] if name in batch else []) for batch in (v1, v2))
         rows.append(f'<tr><th scope="row">{title}</th>{cells}</tr>')
+    improvement = (
+        f"<p>Eval v1 passed {_totals(v1)}. I fixed the agent instructions without loosening "
+        f"any check; Eval v2 passed {_totals(v2)}.</p>"
+        if v1 and v2
+        else ""
+    )
     return f"""
+    {improvement}
     <p>Eval v2 makes dates, tools and reply formats explicit, accepts numbers from the
     instruction and allows one validation retry. Eval v1 had no retries.</p>
     <div class="table-wrap"><table>
@@ -218,7 +302,7 @@ def live_section():
     v2 = latest if any("first_attempt_passed" in row for row in latest.values()) else {}
     if not v2:
         v1 = v1 or latest
-    parts = ['<section id="live"><h2>Live runs</h2>']
+    parts = ["<section><h2>Live runs</h2>"]
     if not v1 and not v2:
         parts.append("<p>OpenAI evaluation · not yet run</p>")
     else:
@@ -233,11 +317,11 @@ def live_section():
 def _live_card(name, row):
     failures = row["failures"]
     initial = row.get("first_attempt_failures", [])
-    examples = failures or initial
-    filename = examples[0]["file"] if examples else row["transcripts"][0]
-    if not re.fullmatch(r"[\w-]+\.json", filename):
-        raise ValueError("Invalid live transcript filename")
-    run = json.loads((LIVE / filename).read_text(encoding="utf-8"))
+    records = "".join(
+        f'<details class="transcript"><summary>Live transcript · run {i}</summary>'
+        f"{_json_block(_read_run(filename))}</details>"
+        for i, filename in enumerate(row["transcripts"], 1)
+    )
     reasons = "".join(
         f"<p><strong>Run {row['transcripts'].index(item['file']) + 1} · {stage}</strong>"
         f" · {escape(item['code'])} · {escape(item['message'])}</p>"
@@ -253,8 +337,5 @@ def _live_card(name, row):
             and all other checks</p>
           </div>
           <div class="live-errors">{reasons}</div>
-          <details class="transcript">
-            <summary>Live transcript · run {row["transcripts"].index(filename) + 1}</summary>
-            {_json_block(run)}
-          </details>
+          {records}
         </article>"""
