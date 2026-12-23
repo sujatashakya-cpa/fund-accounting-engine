@@ -1,4 +1,4 @@
-"""Manual Actions evaluation. Each attempt uses a fresh provider and preview."""
+"""Manual Actions evaluation. Each run uses a fresh provider, with one validation retry."""
 
 import json
 import os
@@ -40,26 +40,30 @@ def redact(value):
 class Trace:
     """Retain the last turn if an unexpected exception interrupts the normal transcript."""
 
-    def __init__(self, provider):
+    def __init__(self, provider, feedback):
+        self.feedback = feedback
         self.provider = provider
         self.partial = {"instruction": "", "steps": [], "final_draft": ""}
 
     def complete(self, system, instruction, tools, steps):
-        self.partial.update(system=system, instruction=instruction, steps=steps)
+        if self.feedback:
+            system += "\n" + self.feedback
+        self.partial.update(system=system, instruction=instruction, steps=list(steps))
         turn = self.provider.complete(system, instruction, tools, steps)
         if isinstance(turn, ToolCall):
-            steps.append({"tool": turn.name, "arguments": turn.arguments, "text": turn.text})
+            self.partial["steps"].append(
+                {"tool": turn.name, "arguments": turn.arguments, "text": turn.text}
+            )
         else:
-            steps.append({"reply": turn})
+            self.partial["steps"].append({"reply": turn})
         return turn
 
 
-def attempt(name, scenario, provider, model):
-    started = datetime.now(UTC).isoformat(timespec="seconds")
-    trace = Trace(provider)
+def _execute(name, scenario, provider, feedback):
+    trace = Trace(provider, feedback)
     try:
         run = scenario(provider=trace)
-    except Exception as exc:  # noqa: BLE001 - isolate attempts without logging exception text
+    except Exception as exc:  # noqa: BLE001 - never log exception text
         run = {
             **trace.partial,
             "agent": name,
@@ -69,15 +73,35 @@ def attempt(name, scenario, provider, model):
     check = "passed"
     if error:
         check = "failed" if error["code"] == "UNGROUNDED_NUMBER" else "not completed"
+    return {**run, "approval_status": "pending", "number_check": check, "feedback": feedback}
+
+
+def attempt(name, scenario, provider, model):
+    started = datetime.now(UTC).isoformat(timespec="seconds")
+    first = _execute(name, scenario, provider, "")
+    attempts = [first]
+    error = first["error"]
+    if error and error["code"] in {"INVALID_CALL", "INVALID_DRAFT", "UNGROUNDED_NUMBER"}:
+        # Start over with fresh evidence. Feedback never becomes part of the instruction.
+        feedback = (
+            f"Previous validation failed ({error['code']}): {error['message']} "
+            "Start over and call all required tools again. Use only the current instruction "
+            "and new tool results as evidence."
+        )
+        attempts.append(_execute(name, scenario, provider, feedback))
+    run = attempts[-1]
+    check = run["number_check"]
+    if check == "not completed" and first["number_check"] == "failed":
+        check = "failed"
     incoming, outgoing = PRICES[model]
     cost = (provider.input_tokens * incoming + provider.output_tokens * outgoing) / 1_000_000
     return redact(
         {
             **run,
+            "attempts": attempts,
             "provider": "openai",
             "model": model,
             "utc": started,
-            "approval_status": "pending",
             "number_check": check,
             "input_tokens": provider.input_tokens,
             "output_tokens": provider.output_tokens,
@@ -100,23 +124,39 @@ def summarize(transcripts):
             "runs": len(runs),
             "passed_number_check": passed,
             "failed": len(runs) - passed,
-            "average_tool_calls": mean(sum("tool" in s for s in r["steps"]) for r in runs),
+            "average_tool_calls": mean(
+                sum("tool" in s for a in r.get("attempts", [r]) for s in a["steps"])
+                for r in runs
+            ),
             "average_tokens": mean(r["total_tokens"] for r in runs),
             "total_estimated_cost_usd": round(sum(r["estimated_cost_usd"] for r in runs), 8),
             "transcripts": [r["file"] for r in runs],
             "failures": [{"file": r["file"], **r["error"]} for r in runs if r["error"]],
         }
+        if any("attempts" in r for r in runs):
+            first = [r.get("attempts", [r])[0] for r in runs]
+            initial = sum(a["number_check"] == "passed" and not a["error"] for a in first)
+            summary[name].update(
+                first_attempt_passed=initial,
+                first_attempt_pass_rate=initial / len(runs),
+                final_pass_rate=passed / len(runs),
+                first_attempt_failures=[
+                    {"file": r["file"], **a["error"]}
+                    for r, a in zip(runs, first, strict=True) if a["error"]
+                ],
+            )
     return summary
 
 
 def markdown(run):
     # Literal blocks keep even rejected replies inert in GitHub Markdown.
     parts = [f"# Live run · {run['agent']} · {run['model']}"]
+    blocks = ("error", "instruction", "system", "steps", "final_draft", "attempts")
     for key, value in run.items():
-        if key in {"instruction", "system", "steps", "final_draft", "error"}:
+        if key in blocks or key == "feedback":
             continue
         parts.append(f"**{key.replace('_', ' ').title()}** · {value}")
-    for key in ("error", "instruction", "system", "steps", "final_draft"):
+    for key in blocks:
         value = run.get(key)
         if key == "error" and not value:
             continue

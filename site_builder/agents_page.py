@@ -60,7 +60,7 @@ def _verified_runs():
         ):
             raise ValueError(f"Review the {name} transcript against the latest offline run.")
         results = [s["result"] for s in saved["steps"] if "result" in s]
-        validate_numbers(saved["final_draft"], results)
+        validate_numbers(saved["final_draft"], results, saved["instruction"])
         yield saved
 
 
@@ -159,7 +159,7 @@ def render() -> str:
       <h2>Safety rules</h2>
       <ul>
         <li>Agents never compute amounts.</li>
-        <li>Every number in a draft must appear in a tool result.</li>
+        <li>Every number in a draft must appear in the instruction or a tool result.</li>
         <li>Nothing posts without a named human approver.</li>
       </ul>
     </section>"""
@@ -170,8 +170,8 @@ def render() -> str:
 LIVE = run_demo.OUTPUT / "live"
 
 
-def _summary():
-    path = LIVE / "eval_summary.json"
+def _summary(filename="eval_summary.json"):
+    path = LIVE / filename
     return json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
 
 
@@ -184,34 +184,77 @@ def live_stat():
     return f"{passed} of {total}"
 
 
+def _rates(rows):
+    total = sum(row["runs"] for row in rows)
+    if not total:
+        return '<td colspan="2">Not yet run</td>'
+    final = sum(row["passed_number_check"] for row in rows)
+    first = sum(row.get("first_attempt_passed", row["passed_number_check"]) for row in rows)
+    return "".join(f"<td>{n}/{total} ({n / total:.0%})</td>" for n in (first, final))
+
+
+def _comparison(v1, v2):
+    rows = []
+    for name, (title, *_) in _AGENTS.items():
+        cells = "".join(_rates([batch[name]] if name in batch else []) for batch in (v1, v2))
+        rows.append(f'<tr><th scope="row">{title}</th>{cells}</tr>')
+    return f"""
+    <p>Eval v2 makes dates, tools and reply formats explicit, accepts numbers from the
+    instruction and allows one validation retry. Eval v1 had no retries.</p>
+    <div class="table-wrap"><table>
+      <caption>Runs passing all checks</caption>
+      <thead><tr><th rowspan="2">Agent</th><th colspan="2">Eval v1</th>
+        <th colspan="2">Eval v2</th></tr>
+        <tr><th>First attempt</th><th>Final</th><th>First attempt</th><th>Final</th></tr></thead>
+      <tbody>{"".join(rows)}</tbody>
+      <tfoot><tr><th scope="row">All agents</th>
+        {_rates(v1.values())}{_rates(v2.values())}</tr></tfoot>
+    </table></div>"""
+
+
 def live_section():
-    summary = _summary()
-    parts = ['<section id="live"><h2>Live run</h2>']
-    if not summary:
+    latest = _summary()
+    v1 = _summary("eval_summary_v1.json")
+    v2 = latest if any("first_attempt_passed" in row for row in latest.values()) else {}
+    if not v2:
+        v1 = v1 or latest
+    parts = ['<section id="live"><h2>Live runs</h2>']
+    if not v1 and not v2:
         parts.append("<p>OpenAI evaluation · not yet run</p>")
-    for name, row in summary.items():
-        # Prefer a failure when selecting the transcript for review.
-        failures = row["failures"]
-        filename = failures[0]["file"] if failures else row["transcripts"][0]
-        if not re.fullmatch(r"[\w-]+\.json", filename):
-            raise ValueError("Invalid live transcript filename")
-        run = json.loads((LIVE / filename).read_text(encoding="utf-8"))
-        reasons = "".join(
-            f"<p><strong>Run {row['transcripts'].index(item['file']) + 1} failed</strong>"
-            f" · {escape(item['code'])} · {escape(item['message'])}</p>"
-            for item in failures
-        )
-        parts.append(f"""
+    else:
+        parts.append(_comparison(v1, v2))
+    for label, summary in (("Eval v2", v2), ("Eval v1", v1)):
+        if summary:
+            parts.append(f"<h3>{label} results</h3>")
+            parts.extend(_live_card(name, row) for name, row in summary.items())
+    return "".join(parts) + "</section>"
+
+
+def _live_card(name, row):
+    failures = row["failures"]
+    initial = row.get("first_attempt_failures", [])
+    examples = failures or initial
+    filename = examples[0]["file"] if examples else row["transcripts"][0]
+    if not re.fullmatch(r"[\w-]+\.json", filename):
+        raise ValueError("Invalid live transcript filename")
+    run = json.loads((LIVE / filename).read_text(encoding="utf-8"))
+    reasons = "".join(
+        f"<p><strong>Run {row['transcripts'].index(item['file']) + 1} · {stage}</strong>"
+        f" · {escape(item['code'])} · {escape(item['message'])}</p>"
+        for stage, errors in (("First attempt failed", initial), ("Final failure", failures))
+        for item in errors
+    )
+    return f"""
         <article class="agent-card">
           <div class="agent-info">
             <h3>{_AGENTS[name][0]}</h3>
             <p>{escape(row["model"])} · {escape(row["utc"][:10])} UTC</p>
-            <p>{int(row["passed_number_check"])} of {int(row["runs"])} passed the number check</p>
+            <p>{int(row["passed_number_check"])} of {int(row["runs"])} passed the number check
+            and all other checks</p>
           </div>
           <div class="live-errors">{reasons}</div>
           <details class="transcript">
             <summary>Live transcript · run {row["transcripts"].index(filename) + 1}</summary>
             {_json_block(run)}
           </details>
-        </article>""")
-    return "".join(parts) + "</section>"
+        </article>"""

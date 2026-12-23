@@ -8,7 +8,10 @@ from agents.workflows import capital_call, closing, extract_terms, lp_inquiry, t
 from api.service import preview_capital_call
 
 OUTPUT = Path(__file__).resolve().parents[1] / "demo" / "transcripts"
-CALL = "Call 23.2M on 2026-03-02 for Copperleaf follow-on 8M, Fernwick 14M and 1.2M expenses"
+CALL = (
+    "Call 23.2M (23200000 dollars), notice date 2026-02-16, due date 2026-03-02 "
+    "for Copperleaf follow-on 8000000, Fernwick 14000000 and 1200000 expenses"
+)
 INCREASES = {"LP02": 5000000, "LP11": 25000000, "LP12": 15000000, "LP13": 20000000}
 QUESTION = "Why was my Q4 2025 fee 294,956.15 and not 312,500?"
 

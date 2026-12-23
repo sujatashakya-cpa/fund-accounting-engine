@@ -12,7 +12,7 @@ on:
           - gpt-4.1-mini
           - gpt-4.1-nano
       runs_per_scenario:
-        description: Attempts per scenario (1–10)
+        description: Runs per scenario (1–10)
         type: number
         required: true
         default: 3

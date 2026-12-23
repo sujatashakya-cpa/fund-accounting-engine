@@ -2,14 +2,19 @@
 
 import json
 import re
+import string
+from decimal import DecimalException
 from pathlib import Path
 
+from api.errors import APIError
+from api.previews import dollars
 from api.tools import same_request
 
 from . import drafts
 from .llm import ToolCall, get_provider
 from .loop import run_loop
 from .terms import render_terms
+from .tools import service_arguments
 
 _PROMPTS = Path(__file__).with_name("prompts")
 _FUND = "FUND-I"
@@ -39,7 +44,7 @@ def _run(agent, instruction, provider, first, action, template, followup=None):
 
     def check_call(name, args, steps):
         if len(steps) >= len(names) or name != names[len(steps)]:
-            raise ValueError("Unexpected tool order.")
+            raise ValueError(f"Call these tools once each in order: {', '.join(names)}.")
         if name == "explain":
             if not any(
                 line["line_id"] == args.get("line_id") for line in steps[0]["result"]["lines"]
@@ -48,7 +53,11 @@ def _run(agent, instruction, provider, first, action, template, followup=None):
         elif steps and name == "run_tieouts":
             if args != _review(steps).arguments:
                 raise ValueError("Check the exact preview returned for this run.")
-        elif not same_request(name, first.arguments, args):
+        elif not same_request(name, service_arguments(name, first.arguments), args):
+            if name == "preview_capital_call":
+                raise ValueError(
+                    "Check notice_date, due_date and each dollar amount against the instruction."
+                )
             raise ValueError("The tool request differs from the supplied instruction.")
 
     def render(reply, steps):
@@ -56,8 +65,10 @@ def _run(agent, instruction, provider, first, action, template, followup=None):
         if results and "error" in results[-1]:
             error = results[-1]["error"]
             return f"**{error['code']}** — {error['message']} No draft was created."
-        if len(results) != len(names) or reply.strip() != action:
-            raise ValueError("The required tools and review template must be used.")
+        if len(results) != len(names):
+            raise ValueError("Missing required tools: " + ", ".join(names[len(results):]))
+        if reply.strip(string.whitespace + string.punctuation + "“”‘’") != action:
+            raise ValueError(f"Reply with {action} alone, with no explanation or draft text.")
         if "tieouts" in results[-1]:
             report = drafts.controls(results[-1])
             if agent == "tie_out" or any(c["status"] == "FAIL" for c in results[-1]["tieouts"]):
@@ -65,9 +76,15 @@ def _run(agent, instruction, provider, first, action, template, followup=None):
             return f"## Controller review\n\n{report}\n\n{template(results[0])}"
         return template(*results)
 
+    system = (_PROMPTS / f"{agent}.md").read_text() + (
+        f"\nRequired tools in order (once each): {', '.join(names)}. "
+        f"After the last successful tool, your entire response must be exactly {action}. "
+        "Do not include a heading, explanation, numbers or draft text. "
+        "On tool error stop and reply only EXPLAIN_ERROR."
+    )
     run = run_loop(
         provider,
-        (_PROMPTS / f"{agent}.md").read_text(),
+        system,
         instruction,
         names,
         check_call=check_call,
@@ -95,12 +112,19 @@ def extract_terms(instruction="Propose current LPA terms for controller review."
 
 
 def _call_request(instruction):
-    """Offline script for the sample wording. Copy amounts and units verbatim."""
+    """Parse stated amounts with the same dollar parser as the service."""
     text = instruction.replace(",", "").replace("$", "")
 
     def amount(pattern):
         match = re.search(pattern, text, re.IGNORECASE)
-        return match[1].upper() if match else None
+        if not match:
+            return None
+        token = match[1].upper()
+        try:
+            value = dollars(token)
+        except (APIError, DecimalException):
+            return token  # Let service validation report invalid amounts without rounding.
+        return int(value) if value == int(value) else str(value)
 
     number = r"(\d+(?:\.\d+)?M?)\b"
     total = amount(r"\bcall\s+" + number)
@@ -110,7 +134,7 @@ def _call_request(instruction):
         "fund_expenses": amount(number + r"\s+(?:fund )?expenses"),
         "total": total,
     }
-    parts = {key: value for key, value in parts.items() if value}
+    parts = {key: value for key, value in parts.items() if value is not None}
     if (
         total
         and set(parts) == {"total"}
@@ -119,12 +143,12 @@ def _call_request(instruction):
         parts["investments"] = total
     dates = re.findall(r"\d{4}-\d{2}-\d{2}", text)
     due = dates[-1] if dates else ""
-    notice = dates[0] if len(dates) > 1 else {"2026-03-02": "2026-02-16"}.get(due, due)
+    notice = dates[0] if dates else ""
     return ToolCall(
         "preview_capital_call",
         {
             "fund_id": _FUND,
-            "call_date": notice,
+            "notice_date": notice,
             "due_date": due,
             "amounts_by_purpose": parts,
         },
