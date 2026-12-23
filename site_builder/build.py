@@ -47,7 +47,7 @@ def page(key, intro, content):
         else f"""
       <header class="page-heading">
         <a class="eyebrow" href="index.html">{FUND}</a>
-        <h1>{PAGES[key]}</h1><p>{intro}</p>
+        <h1>{"AI agents" if key == "agents" else PAGES[key]}</h1><p>{intro}</p>
       </header>"""
     )
     body = heading + content
@@ -100,16 +100,14 @@ def overview(ledger, report):
         ("events", "Events processed", len(ledger.history), "fund.html#events"),
         ("test", TEST_COUNT_LABEL, report.passed, "controls.html#T-01"),
         ("shield", "Tie-outs passed", report.tieouts_passed, "controls.html"),
-        (
-            "agents",
-            "Live agent runs passed the number check",
-            agents_page.live_stat(),
-            "agents.html#live",
-        ),
     )
     figures = "".join(
         f'<a href="{url}">{icon(symbol)}<span>{label}</span><strong>{value}</strong></a>'
         for symbol, label, value, url in stats
+    )
+    figures += (
+        f'<a href="agents.html#live">{icon("agents")}<strong>{agents_page.live_stat()}</strong> '
+        '<span>live agent runs passed</span></a>'
     )
     steps = (
         ("file", "LPA", "docs/lpa.pdf"),
@@ -234,7 +232,10 @@ def build(output_dir: Path = ROOT / "site"):
             report.html,
         ),
         "agents": (
-            ("Open a transcript to trace a draft back to the tools that supplied its figures."),
+            (
+                "Five AI agents prepare fund accounting work. The engine does every calculation, "
+                "the agent writes the draft, and a person approves it before anything is sent."
+            ),
             agents_page.render(),
         ),
         "glossary": ("Fund and software terms used in this demo.", glossary.listing()),
