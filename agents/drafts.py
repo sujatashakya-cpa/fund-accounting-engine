@@ -15,6 +15,7 @@ _CAUSES = {
     "TO-10": "Accrued carry differs from the liquidation calculation. Review prior distributions.",
     "TO-11": "The new call may include costs already covered by earlier calls. Check the expense classification and the fee credit before approval.",
     "TO-12": "Check company concentration and the commitment period. A purchase may be too large or too late.",
+    "TO-13": "Compare carry per million for matching LPs. Check fee catch-up and rebalancing.",
 }
 
 

@@ -105,7 +105,15 @@ def test_capital_accounts(pages, ledger):
     assert total[-1] == "$95,700,000.00"
     balances = next(row for row in page.rows if row[0] == "Fund total")
     assert balances[-3] == total[-1]
-    assert balances[-1] == balances[-2] == "$63,693.28"
+    assert balances[-1] == balances[-2] == "$0.00"
+    partners = {row[0]: row for row in page.rows if row[0] in ledger.fund.partners}
+    assert partners["LP02"][2] == "$16,090,405.16"
+    assert partners["LP11"][2] == "$9,173,960.12"
+    assert partners["LP12"][2] == "$5,504,376.06"
+    assert partners["LP13"][2] == "$7,339,168.10"
+    assert all(row[-2:] == ["$0.00", "$0.00"] for row in partners.values())
+    assert "Spec v0.3 change" in pages["docs.html"].text
+    assert {"TO-13", "T-15"} <= pages["controls.html"].ids
 
 
 def test_build(pages):

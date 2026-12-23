@@ -1,4 +1,4 @@
-"""Spec v0.2 §9. Fixed expectations, independent of the workbook's Tests sheet."""
+"""Spec v0.3 §9. Fixed expectations, independent of the workbook's Tests sheet."""
 
 import json
 from dataclasses import replace
@@ -170,3 +170,26 @@ def test_t14_over_unfunded(ledger, check_result):
         capital_call(event, state.commitments, unfunded)
     assert exc.value.partner_id == "LP09"
     check_result("Reject an excessive call to LP09", exc.value.code, "OVER_UNFUNDED")
+
+
+def test_t15_equal_treatment_of_late_partners(ledger, check_result):
+    end = date(2026, 12, 31)
+    state = ledger.state_at(end)
+    valuation = ledger["NAV-2026-12-31"]
+    assert state.ledgers["LP01"].contributions == D("18347920.25")
+    assert state.unfunded["LP11"] == D("16236142.62")
+    assert state.net_contributions["LP11"] == D("7991379.31")
+    assert state.fee_catch_up["LP11"] == D("410102.74")
+    check_result(
+        "LP11 waterfall contributions including fee catch-up",
+        state.ledgers["LP11"].contributions,
+        D("9173960.12"),
+    )
+    assert all(result.gp == 0 for _, result in valuation.waterfalls)
+    assert all(a.accrued_carry == 0 for a in valuation.accounts)
+    capital = {a.partner_id: a.closing for a in valuation.accounts}
+    assert capital["LP11"] == D("8250000.00")
+    assert capital["LP12"] == D("4950000.00")
+    assert capital["LP13"] == D("6600000.00")
+    assert capital["GP"] == D("990000.00")
+    assert sum(capital.values()) == D("95700000.00")

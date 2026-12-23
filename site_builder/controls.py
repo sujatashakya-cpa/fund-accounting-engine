@@ -30,6 +30,7 @@ CONTROLS = {
     "TO-10": "Accrued carry",
     "TO-11": "Organizational expense cap",
     "TO-12": "Single-company investment limit",
+    "TO-13": "Equal carry per $1 million committed",
 }
 
 
@@ -77,7 +78,7 @@ def _run_tests():
             scenarios[f"T-{match[1]}"] = {
                 p.get("name"): p.get("value") for p in case.findall("properties/property")
             }
-    if scenarios.keys() != {f"T-{i:02}" for i in range(1, 15)}:
+    if scenarios.keys() != {f"T-{i:02}" for i in range(1, 16)}:
         raise ValueError("The test run did not cover all §9 scenarios")
     return len(cases), scenarios, checks
 
@@ -108,7 +109,7 @@ def _tieouts(checks):
             raise ValueError(f"No applicable checks for {key}")
         last = results[-1]
         detail = last["detail"]
-        if key in {"TO-03", "TO-04", "TO-07", "TO-09", "TO-10"}:
+        if key in {"TO-03", "TO-04", "TO-07", "TO-09", "TO-10", "TO-13"}:
             label += f" · {detail}"
         elif key == "TO-05":
             label += f" · {detail.lower().replace('_', ' ')}"

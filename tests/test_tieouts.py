@@ -7,7 +7,7 @@ from decimal import Decimal as D
 
 import pytest
 
-from engine.balances import balances
+from engine.balances import balances, quarter_end
 from engine.journal import closing_entries
 from engine.ledger import replay
 from engine.tieouts import PostingBlocked, run_tieouts
@@ -19,7 +19,7 @@ CLOSE = date(2025, 8, 4)
 def test_all_events_checked_and_all_controls_exercised(fund, ledger, record_property):
     assert len(ledger.history) == len(fund.events) + 8 == 29
     assert set(ledger.checks) == {x.event.event_id for x in ledger.history}
-    required = {f"TO-{i:02}" for i in range(1, 13)}
+    required = {f"TO-{i:02}" for i in range(1, 14)}
     passed = set()
     for entry in ledger.history:
         results = ledger.checks[entry.event.event_id]
@@ -61,7 +61,8 @@ def test_to02_to03_percentages_and_unfunded(ledger, fund):
     balance = ledger.state_at(CLOSE)
     for p in balance.commitments:
         assert balance.unfunded[p] == (
-            balance.commitments[p] - balance.contributions[p] + balance.recallable[p]
+            balance.commitments[p] - balance.contributions[p]
+            + balance.fee_catch_up[p] + balance.recallable[p]
         )
     assert balance.recallable["LP01"] == D("2017241.38")
     assert balance.unfunded["LP01"] == D("42197035.90")
@@ -127,7 +128,7 @@ def test_nav_roll_forward_and_carry(ledger):
         97_700_000,
         95_700_000,
     ]
-    assert sum(a.accrued_carry for a in snapshots[3].accounts) == D("123693.28")
+    assert sum(a.accrued_carry for a in snapshots[3].accounts) == D("0.00")
     for snapshot in snapshots:
         for account in snapshot.accounts:
             if account.partner_id in {"GP", "LP10"}:
@@ -136,7 +137,7 @@ def test_nav_roll_forward_and_carry(ledger):
     # At the September close the new LP bears its share of inception-to-date expenses.
     lp11 = next(a for a in snapshots[2].accounts if a.partner_id == "LP11")
     assert lp11.expense_alloc == D("129310.34")
-    assert lp11.fee_alloc == 0  # catch-up paid directly to management
+    assert lp11.fee_alloc == D("410102.74")
 
 
 @pytest.mark.parametrize(
@@ -179,3 +180,32 @@ def test_to12_company_concentration_and_post_period_call(fund, ledger):
         )
         with pytest.raises(PostingBlocked, match="TO-12 WARN"):
             book.record(event)
+
+
+def test_to13_blocks_omitted_fee_catch_up_even_with_reviewer(fund):
+    book = replay(fund, through=date(2026, 12, 30))
+    history = book.history
+    without_fees = [x for x in history if x.event.event_id != "FCU-001"]
+    broken = quarter_end(fund, date(2026, 12, 31), without_fees)
+    assert sum(a.closing for a in broken.accounts) == D("95700000.00")
+    # Even if the fee balance and waterfall both omit the catch-up, the
+    # original signed cash lines expose the discrepancy independently of TO-10.
+    checks = run_tieouts(fund, broken, balances(without_fees), history=history)
+    assert {r.check_id for r in checks if r.status == "FAIL"} == {"TO-13"}
+    with pytest.raises(PostingBlocked, match="TO-13 FAIL") as caught:
+        book.post(broken, reviewer="controller")
+    assert any("LP11" in r.detail for r in caught.value.results if r.check_id == "TO-13")
+    assert book.history == history
+
+
+@pytest.mark.parametrize("carry,status", [("0.25", "PASS"), ("0.26", "FAIL")])
+def test_to13_cent_per_million_boundary(ledger, carry, status):
+    valuation = ledger.history[-1]
+    splits = dict(valuation.waterfalls)
+    (tier,) = splits["LP11"].tiers  # $25 million commitment
+    adjusted = replace(tier, gp=D(carry), lp=tier.lp - D(carry))
+    splits["LP11"] = replace(splits["LP11"], tiers=(adjusted,))
+    posting = replace(valuation, waterfalls=tuple(splits.items()))
+    state = ledger.state_at(valuation.event.effective_date)
+    checks = run_tieouts(ledger.fund, posting, state, history=ledger.history[:-1])
+    assert next(r.status for r in checks if r.check_id == "TO-13") == status

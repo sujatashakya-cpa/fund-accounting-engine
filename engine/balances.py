@@ -20,6 +20,7 @@ class Balances:
     unfunded: dict[str, Decimal]
     net_contributions: dict[str, Decimal]
     fees: dict[str, Decimal]
+    fee_catch_up: dict[str, Decimal]
     cash_distributed: dict[str, Decimal]
     ledgers: dict[str, WaterfallLedger]
     expenses: Decimal
@@ -31,12 +32,13 @@ class Balances:
 def balances(postings: Sequence[Posting]) -> Balances:
     """A rebalancing restores unfunded once and reduces invested contributions.
 
-    Ordinary called fees count for §6.3(a). Catch-up and late interest never
-    enter contributions. GP carry is cash to GP but counts on the LP's ledger.
+    Fee catch-up counts as capital without drawing commitment (Art. XI, §5.1(e)).
+    Late interest is excluded. GP carry is cash to GP but counts on the LP's ledger.
     """
     commitments, paid, recallable, unfunded, net, fees, cash = (
         defaultdict(Decimal) for _ in range(7)
     )
+    catch_up = defaultdict(Decimal)
     distributed, returned, carry, advances = (defaultdict(Decimal) for _ in range(4))
     expenses = org = credit = held = ZERO
     for posting in postings:
@@ -61,10 +63,13 @@ def balances(postings: Sequence[Posting]) -> Balances:
                 recallable[p] -= amount
                 unfunded[p] -= amount
                 net[p] += amount
-            elif kind in {"FEE", "FEE_OFFSET"} and line.component != "fee_catch_up":
+            elif kind in {"FEE", "FEE_OFFSET"}:
                 fees[p] += amount
                 paid[p] += amount
-                unfunded[p] -= amount
+                if line.component == "fee_catch_up":
+                    catch_up[p] += amount
+                else:
+                    unfunded[p] -= amount
             elif kind in {"DISTRIBUTION", "TAX_ADVANCE"}:
                 cash[p] += amount
                 if kind == "TAX_ADVANCE":
@@ -100,6 +105,7 @@ def balances(postings: Sequence[Posting]) -> Balances:
         active(unfunded),
         active(net),
         active(fees),
+        active(catch_up),
         active(cash),
         ledgers,
         expenses,
